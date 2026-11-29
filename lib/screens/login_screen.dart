@@ -8,6 +8,7 @@ import '../models/cliente_models.dart';
 import '../services/cliente_service.dart';
 import '../state/session_controller.dart';
 import '../widgets/auth_text_field.dart';
+import '../widgets/live_validation_widgets.dart';
 import 'register_screen.dart';
 import 'two_factor_screen.dart';
 
@@ -33,6 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
   late final SessionController _controller;
   bool _ownsController = false;
   bool _isPasswordObscured = true;
+  bool _envioEnCurso = false;
   String? _errorMensaje;
   RegistroClienteResultado? _registroReciente;
 
@@ -138,13 +140,20 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _iniciarAutenticacion({bool forzarCierreSesion = false}) async {
+    if (_envioEnCurso || _controller.cargando) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final correo = _correoController.text.trim();
+    final password = _passwordController.text.trim();
+    if (correo.isEmpty || password.isEmpty || RegExp(r'\s').hasMatch(_passwordController.text)) {
+      return;
+    }
+
+    _envioEnCurso = true;
     setState(() => _errorMensaje = null);
     _controller.limpiarAlertaSesion();
 
     final plataforma = ApiConfig.plataformaActual;
-    final correo = _correoController.text.trim();
-    final password = _passwordController.text;
 
     try {
       final challenge = await _controller.iniciarPreLogin(
@@ -176,10 +185,14 @@ class _LoginScreenState extends State<LoginScreen> {
               plataformaActiva: plataforma == 'WEB' ? 'MOVIL' : 'WEB',
               accionRequerida: e.message,
             );
+        _envioEnCurso = false;
         await _mostrarDialogoConflictoSesion(conflicto);
+        return;
       } else {
         setState(() => _errorMensaje = e.message);
       }
+    } finally {
+      _envioEnCurso = false;
     }
   }
 
@@ -188,6 +201,20 @@ class _LoginScreenState extends State<LoginScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final cargando = _controller.cargando;
     final alertaSesion = _controller.mensajeAlertaSesion;
+    final correoTexto = _correoController.text.trim();
+    final passwordTexto = _passwordController.text;
+    final errorCorreoVivo = correoTexto.isEmpty
+        ? 'Requerido'
+        : ClienteValidacion.validarCorreo(correoTexto) != null
+            ? 'Formato de correo inválido (6 a 100 caracteres sin espacios).'
+            : null;
+    final errorPasswordVivo = passwordTexto.trim().isEmpty
+        ? 'Requerido'
+        : RegExp(r'\s').hasMatch(passwordTexto)
+            ? 'No debe contener espacios en blanco.'
+            : null;
+    final pendientesLogin =
+        (errorCorreoVivo != null ? 1 : 0) + (errorPasswordVivo != null ? 1 : 0);
 
     return Scaffold(
       body: SafeArea(
@@ -282,6 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       inputFormatters: [
                         FilteringTextInputFormatter.deny(RegExp(r'\s')),
                       ],
+                      onChanged: (_) => setState(() => _errorMensaje = null),
                       validator: (value) {
                         final text = (value ?? '').trim();
                         if (text.isEmpty) {
@@ -290,21 +318,46 @@ class _LoginScreenState extends State<LoginScreen> {
                         return ClienteValidacion.validarCorreo(text);
                       },
                     ),
+                    FieldLiveStatusText(
+                      valor: _correoController.text,
+                      error: errorCorreoVivo,
+                      ayudaPendiente: 'ingresa tu correo electrónico sin espacios',
+                      ayudaValido: 'Correo con formato válido',
+                    ),
                     const SizedBox(height: 16),
                     AuthTextField(
                       controller: _passwordController,
                       label: 'Contraseña',
                       icon: Icons.lock_outline,
                       obscureText: _isPasswordObscured,
+                      maxLength: 72,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                      ],
+                      onChanged: (_) => setState(() => _errorMensaje = null),
                       onToggleVisibility: () {
                         setState(() => _isPasswordObscured = !_isPasswordObscured);
                       },
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (value == null || value.trim().isEmpty) {
                           return 'Ingresa tu contraseña.';
+                        }
+                        if (RegExp(r'\s').hasMatch(value)) {
+                          return 'La contraseña no debe contener espacios en blanco.';
                         }
                         return null;
                       },
+                    ),
+                    FieldLiveStatusText(
+                      valor: _passwordController.text,
+                      error: errorPasswordVivo,
+                      ayudaPendiente: 'ingresa tu contraseña de acceso sin espacios',
+                      ayudaValido: 'Contraseña capturada',
+                    ),
+                    const SizedBox(height: 14),
+                    FormValidationSummaryBanner(
+                      totalPendientes: pendientesLogin,
+                      textoListo: 'Credenciales listas para solicitar verificación 2FA.',
                     ),
                     if (_errorMensaje != null) ...[
                       const SizedBox(height: 14),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class DomicilioPerfil {
   const DomicilioPerfil({
     required this.calle,
@@ -493,5 +495,10 @@ class ClienteValidacion {
     );
     if (errores.isEmpty) return null;
     return errores.values.first;
+  }
+
+  static bool tieneCambiosPerfil(ClientePerfil actual, ClientePerfil original) {
+    return jsonEncode(actual.toActualizarRequestJson()) !=
+        jsonEncode(original.toActualizarRequestJson());
   }
 }

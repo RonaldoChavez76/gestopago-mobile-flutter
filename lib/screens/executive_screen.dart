@@ -10,6 +10,7 @@ import '../services/ejecutivo_service.dart';
 import '../services/transaction_service.dart';
 import '../state/session_controller.dart';
 import '../utils/input_formatters.dart';
+import '../widgets/live_validation_widgets.dart';
 import '../widgets/responsive_form_grid.dart';
 import 'purchase_screen.dart';
 
@@ -73,6 +74,16 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
   bool _auditoriaConsultada = false;
   List<PurchaseTransactionResult> _comprasAuditadas = const [];
 
+  String? _ultimaClaveClientes;
+  String? _ultimaClaveCuentas;
+  int? _ultimoUsuarioIdConsultado;
+  String? _ultimaClaveAuditoria;
+  String? _ultimoUpcConsultado;
+  bool _buscandoClientesLock = false;
+  bool _buscandoCuentasLock = false;
+  bool _consultandoUsuarioLock = false;
+  bool _auditandoLock = false;
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +91,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     _ejecutivoService = widget.ejecutivoService ?? EjecutivoService(apiClient: apiClient);
     _clienteService = widget.clienteService ?? ClienteService(apiClient: apiClient);
     _transactionService = widget.transactionService ?? TransactionService(apiClient: apiClient);
-    _buscarClientes();
+    _buscarClientes(forzar: true);
   }
 
   @override
@@ -118,7 +129,9 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     );
   }
 
-  Future<void> _buscarClientes({int? page}) async {
+  Future<void> _buscarClientes({int? page, bool forzar = false}) async {
+    if (_buscandoClientesLock) return;
+
     final targetPage = page ?? _cliPage;
     final filtros = _construirFiltrosClientes(targetPage);
     final err = filtros.validar();
@@ -127,6 +140,17 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       return;
     }
 
+    final clave = filtros.claveSerializada;
+    if (!forzar && _ultimaClaveClientes == clave && _clientesPage != null) {
+      setState(() {
+        _errorGlobal = null;
+        _avisoGlobal =
+            'Ya se muestran los resultados para estos mismos filtros; modifica algún criterio para consultar nuevamente.';
+      });
+      return;
+    }
+
+    _buscandoClientesLock = true;
     setState(() {
       _cliPage = targetPage;
       _cargandoClientes = true;
@@ -135,6 +159,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     try {
       final res = await _ejecutivoService.buscarClientes(filtros);
       if (!mounted) return;
+      _ultimaClaveClientes = clave;
       setState(() => _clientesPage = res);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
@@ -143,6 +168,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       if (!mounted) return;
       setState(() => _errorGlobal = 'No fue posible consultar clientes en el servidor.');
     } finally {
+      _buscandoClientesLock = false;
       if (mounted) {
         setState(() => _cargandoClientes = false);
       }
@@ -165,7 +191,9 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     _buscarClientes(page: 0);
   }
 
-  Future<void> _buscarCuentas({int? page}) async {
+  Future<void> _buscarCuentas({int? page, bool forzar = false}) async {
+    if (_buscandoCuentasLock) return;
+
     final targetPage = page ?? _ctaPage;
     final filtros = FiltroBusquedaCuentas(
       numeroCuenta: _ctaNumeroCtrl.text,
@@ -180,6 +208,17 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       return;
     }
 
+    final clave = filtros.claveSerializada;
+    if (!forzar && _ultimaClaveCuentas == clave && _cuentasPage != null) {
+      setState(() {
+        _errorGlobal = null;
+        _avisoGlobal =
+            'Ya se muestran las cuentas bancarias para estos mismos criterios; cambia algún filtro para consultar de nuevo.';
+      });
+      return;
+    }
+
+    _buscandoCuentasLock = true;
     setState(() {
       _ctaPage = targetPage;
       _cargandoCuentas = true;
@@ -188,6 +227,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     try {
       final res = await _ejecutivoService.buscarCuentas(filtros);
       if (!mounted) return;
+      _ultimaClaveCuentas = clave;
       setState(() => _cuentasPage = res);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
@@ -196,6 +236,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       if (!mounted) return;
       setState(() => _errorGlobal = 'No fue posible consultar las cuentas bancarias.');
     } finally {
+      _buscandoCuentasLock = false;
       if (mounted) {
         setState(() => _cargandoCuentas = false);
       }
@@ -213,6 +254,8 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
   }
 
   Future<void> _consultarUsuario() async {
+    if (_cargandoUsuario || _consultandoUsuarioLock) return;
+
     final idLimpio = _usrIdCtrl.text.trim();
     final id = int.tryParse(idLimpio);
     if (id == null || id <= 0) {
@@ -220,6 +263,17 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       return;
     }
 
+    if (_ultimoUsuarioIdConsultado == id &&
+        _usuarioConsultado != null &&
+        _usuarioConsultado!.id == id) {
+      setState(() {
+        _errorGlobal = null;
+        _avisoGlobal = 'El expediente del usuario #$id ya está cargado en pantalla.';
+      });
+      return;
+    }
+
+    _consultandoUsuarioLock = true;
     setState(() {
       _cargandoUsuario = true;
       _errorGlobal = null;
@@ -228,6 +282,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     try {
       final usr = await _ejecutivoService.consultarUsuarioPorId(id);
       if (!mounted) return;
+      _ultimoUsuarioIdConsultado = id;
       setState(() => _usuarioConsultado = usr);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
@@ -236,13 +291,16 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       if (!mounted) return;
       setState(() => _errorGlobal = 'No fue posible consultar el usuario solicitado.');
     } finally {
+      _consultandoUsuarioLock = false;
       if (mounted) {
         setState(() => _cargandoUsuario = false);
       }
     }
   }
 
-  Future<void> _consultarAuditoriaCompras() async {
+  Future<void> _consultarAuditoriaCompras({bool forzar = false}) async {
+    if (_cargandoAuditoria || _auditandoLock) return;
+
     final idLimpio = _audClienteIdCtrl.text.trim();
     final cuentaLimpia = _audCuentaCtrl.text.trim();
 
@@ -258,7 +316,24 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
         return;
       }
     }
+    if (cuentaLimpia.isNotEmpty && !RegExp(r'^\d{4,16}$').hasMatch(cuentaLimpia)) {
+      setState(
+        () => _errorGlobal = 'El número de cuenta para auditoría debe contener de 4 a 16 dígitos.',
+      );
+      return;
+    }
 
+    final clave = '$idLimpio|$cuentaLimpia';
+    if (!forzar && _ultimaClaveAuditoria == clave && _auditoriaConsultada) {
+      setState(() {
+        _errorGlobal = null;
+        _avisoGlobal =
+            'El historial para este cliente o cuenta ya está cargado; modifica el criterio si deseas auditar otro registro.';
+      });
+      return;
+    }
+
+    _auditandoLock = true;
     setState(() {
       _cargandoAuditoria = true;
       _errorGlobal = null;
@@ -269,6 +344,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
         numeroCuenta: cuentaLimpia.isEmpty ? null : cuentaLimpia,
       );
       if (!mounted) return;
+      _ultimaClaveAuditoria = clave;
       setState(() {
         _comprasAuditadas = lista;
         _auditoriaConsultada = true;
@@ -280,6 +356,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       if (!mounted) return;
       setState(() => _errorGlobal = 'No fue posible consultar las compras exitosas.');
     } finally {
+      _auditandoLock = false;
       if (mounted) {
         setState(() => _cargandoAuditoria = false);
       }
@@ -287,12 +364,30 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
   }
 
   Future<void> _consultarPorUpc() async {
+    if (_cargandoAuditoria || _auditandoLock) return;
+
     final upc = _audUpcCtrl.text.trim();
     if (upc.isEmpty) {
       setState(() => _errorGlobal = 'Ingresa un folio UPC para consultar el comprobante.');
       return;
     }
+    if (!RegExp(r'^[A-Za-z0-9\-_]{3,64}$').hasMatch(upc)) {
+      setState(
+        () => _errorGlobal =
+            'El folio UPC debe contener entre 3 y 64 caracteres alfanuméricos sin espacios.',
+      );
+      return;
+    }
+    if (_ultimoUpcConsultado == upc) {
+      setState(() {
+        _errorGlobal = null;
+        _avisoGlobal =
+            'El comprobante del folio $upc ya fue consultado recientemente; ingresa otro folio si deseas verificar una operación distinta.';
+      });
+      return;
+    }
 
+    _auditandoLock = true;
     setState(() {
       _cargandoAuditoria = true;
       _errorGlobal = null;
@@ -300,6 +395,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
     try {
       final detalle = await _transactionService.consultarDetallePorUpc(upc);
       if (!mounted) return;
+      _ultimoUpcConsultado = upc;
       await _abrirComprobante(detalle);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
@@ -308,6 +404,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       if (!mounted) return;
       setState(() => _errorGlobal = 'No fue posible consultar el folio UPC en el servidor.');
     } finally {
+      _auditandoLock = false;
       if (mounted) {
         setState(() => _cargandoAuditoria = false);
       }
@@ -339,7 +436,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
           _avisoGlobal =
               'Expediente del cliente #${actualizado.id} (${actualizado.nombreCompleto}) actualizado.';
         });
-        await _buscarClientes(page: _cliPage);
+        await _buscarClientes(page: _cliPage, forzar: true);
       }
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
@@ -382,7 +479,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
         _avisoGlobal =
             'Cliente #${cliente.id} (${cliente.nombreCompleto}) reactivado correctamente.';
       });
-      await _buscarClientes(page: _cliPage);
+      await _buscarClientes(page: _cliPage, forzar: true);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
       setState(() => _errorGlobal = e.message);
@@ -444,7 +541,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
         _avisoGlobal =
             'Baja lógica aplicada al cliente #${cliente.id} (${cliente.nombreCompleto}).';
       });
-      await _buscarClientes(page: _cliPage);
+      await _buscarClientes(page: _cliPage, forzar: true);
     } on ApiException catch (e) {
       if (e.statusCode == 401 || !mounted) return;
       setState(() => _errorGlobal = e.message);
@@ -461,14 +558,14 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
       _ctaSoloActivas = false;
       _seccion = _SeccionEjecutivo.cuentas;
     });
-    _buscarCuentas(page: 0);
+    _buscarCuentas(page: 0, forzar: true);
   }
 
   void _irAAuditoria({int? clienteId, String? numeroCuenta}) {
     _audClienteIdCtrl.text = clienteId != null ? clienteId.toString() : '';
     _audCuentaCtrl.text = numeroCuenta ?? '';
     setState(() => _seccion = _SeccionEjecutivo.usuarios);
-    _consultarAuditoriaCompras();
+    _consultarAuditoriaCompras(forzar: true);
   }
 
   Future<void> _abrirComprobante(PurchaseTransactionResult compra) async {
@@ -558,7 +655,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   if (nueva == _SeccionEjecutivo.cuentas &&
                       _cuentasPage == null &&
                       !_cargandoCuentas) {
-                    _buscarCuentas(page: 0);
+                    _buscarCuentas(page: 0, forzar: true);
                   }
                 },
                 segments: const [
@@ -608,6 +705,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
 
   Widget _construirSeccionClientes(BuildContext context) {
     final page = _clientesPage;
+    final errorVivo = _construirFiltrosClientes(_cliPage).validar();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -625,6 +723,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _cliNombreCtrl,
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Nombre o apellidos',
                     hintText: 'Ej. Ana López',
@@ -646,31 +745,50 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliCurpCtrl,
+                            maxLength: 18,
+                            inputFormatters: [ValidacionFormatters.curp],
                             textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(labelText: 'CURP'),
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(labelText: 'CURP', counterText: ''),
                           ),
                         ),
                         SizedBox(
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliRfcCtrl,
+                            maxLength: 13,
+                            inputFormatters: [ValidacionFormatters.rfc],
                             textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(labelText: 'RFC'),
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(labelText: 'RFC', counterText: ''),
                           ),
                         ),
                         SizedBox(
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliCorreoCtrl,
+                            maxLength: 100,
+                            inputFormatters: [ValidacionFormatters.sinEspacios],
                             keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(labelText: 'Correo electrónico'),
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Correo electrónico',
+                              counterText: '',
+                            ),
                           ),
                         ),
                         SizedBox(
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliCuentaCtrl,
-                            decoration: const InputDecoration(labelText: 'Número de cuenta'),
+                            maxLength: 16,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Número de cuenta',
+                              counterText: '',
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -679,6 +797,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                             controller: _cliIdCtrl,
                             keyboardType: TextInputType.number,
                             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(labelText: 'ID de cliente'),
                           ),
                         ),
@@ -713,8 +832,12 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliDesdeCtrl,
+                            maxLength: 10,
+                            inputFormatters: [ValidacionFormatters.fechaIso],
+                            onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
                               labelText: 'Desde (AAAA-MM-DD)',
+                              counterText: '',
                             ),
                           ),
                         ),
@@ -722,8 +845,12 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                           width: anchoCampo,
                           child: TextField(
                             controller: _cliHastaCtrl,
+                            maxLength: 10,
+                            inputFormatters: [ValidacionFormatters.fechaIso],
+                            onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
                               labelText: 'Hasta (AAAA-MM-DD)',
+                              counterText: '',
                             ),
                           ),
                         ),
@@ -731,7 +858,14 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                FieldLiveStatusText(
+                  valor: 'filtros',
+                  error: errorVivo,
+                  ayudaPendiente: '',
+                  ayudaValido: 'Criterios de filtrado de clientes válidos.',
+                ),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -857,6 +991,11 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
 
   Widget _construirSeccionCuentas(BuildContext context) {
     final page = _cuentasPage;
+    final errorVivoCuentas = FiltroBusquedaCuentas(
+      numeroCuenta: _ctaNumeroCtrl.text,
+      clienteId: _ctaClienteIdCtrl.text,
+      soloActivas: _ctaSoloActivas,
+    ).validar();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -874,9 +1013,14 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _ctaNumeroCtrl,
+                  maxLength: 16,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Número de cuenta',
                     hintText: 'Ej. 9941467045485002',
+                    counterText: '',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -884,6 +1028,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   controller: _ctaClienteIdCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: 'ID de cliente titular'),
                 ),
                 SwitchListTile(
@@ -892,6 +1037,13 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   value: _ctaSoloActivas,
                   onChanged: (valor) => setState(() => _ctaSoloActivas = valor),
                 ),
+                FieldLiveStatusText(
+                  valor: 'cuentas',
+                  error: errorVivoCuentas,
+                  ayudaPendiente: '',
+                  ayudaValido: 'Criterios de búsqueda de cuentas válidos.',
+                ),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -999,6 +1151,32 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
 
   Widget _construirSeccionUsuarios(BuildContext context) {
     final usuario = _usuarioConsultado;
+    final usrTxt = _usrIdCtrl.text.trim();
+    final usrParsed = int.tryParse(usrTxt);
+    final errorUsrVivo = usrTxt.isEmpty
+        ? 'Requerido'
+        : (usrParsed == null || usrParsed <= 0)
+            ? 'Debe ser un entero positivo.'
+            : null;
+
+    final audIdTxt = _audClienteIdCtrl.text.trim();
+    final audCtaTxt = _audCuentaCtrl.text.trim();
+    final audValorCombinado = '$audIdTxt$audCtaTxt';
+    final errorAudVivo = audValorCombinado.isEmpty
+        ? 'Requerido'
+        : (audIdTxt.isNotEmpty && ((int.tryParse(audIdTxt) ?? 0) <= 0))
+            ? 'El ID de cliente debe ser positivo.'
+            : (audCtaTxt.isNotEmpty && !RegExp(r'^\d{4,16}$').hasMatch(audCtaTxt))
+                ? 'La cuenta debe tener entre 4 y 16 dígitos.'
+                : null;
+
+    final upcTxt = _audUpcCtrl.text.trim();
+    final errorUpcVivo = upcTxt.isEmpty
+        ? 'Requerido'
+        : !RegExp(r'^[A-Za-z0-9\-_]{3,64}$').hasMatch(upcTxt)
+            ? 'El folio UPC requiere de 3 a 64 caracteres sin espacios.'
+            : null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1018,10 +1196,17 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   controller: _usrIdCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'ID de usuario *',
                     hintText: 'Ej. 2',
                   ),
+                ),
+                FieldLiveStatusText(
+                  valor: usrTxt,
+                  error: errorUsrVivo,
+                  ayudaPendiente: 'ingresa un ID numérico positivo de usuario',
+                  ayudaValido: 'ID de usuario válido',
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -1085,16 +1270,30 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   controller: _audClienteIdCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: 'ID de cliente a auditar'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _audCuentaCtrl,
-                  decoration: const InputDecoration(labelText: 'Número de cuenta (opcional)'),
+                  maxLength: 16,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Número de cuenta (opcional)',
+                    counterText: '',
+                  ),
+                ),
+                FieldLiveStatusText(
+                  valor: audValorCombinado,
+                  error: errorAudVivo,
+                  ayudaPendiente: 'captura un ID de cliente o número de cuenta (4 a 16 dígitos)',
+                  ayudaValido: 'Criterio de auditoría válido',
                 ),
                 const SizedBox(height: 10),
                 FilledButton.icon(
-                  onPressed: _cargandoAuditoria ? null : _consultarAuditoriaCompras,
+                  onPressed: _cargandoAuditoria ? null : () => _consultarAuditoriaCompras(),
                   icon: const Icon(Icons.history_edu_outlined),
                   label: Text(
                     _cargandoAuditoria ? 'Consultando...' : 'Consultar historial de compras',
@@ -1105,10 +1304,20 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _audUpcCtrl,
+                  maxLength: 64,
+                  inputFormatters: [ValidacionFormatters.sinEspacios],
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Folio UPC directo',
                     hintText: 'Ej. 7501234567890',
+                    counterText: '',
                   ),
+                ),
+                FieldLiveStatusText(
+                  valor: upcTxt,
+                  error: errorUpcVivo,
+                  ayudaPendiente: 'ingresa un folio UPC sin espacios (3 a 64 caracteres)',
+                  ayudaValido: 'Folio UPC con formato válido',
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
@@ -1409,16 +1618,9 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
   late final TextEditingController _paisCtrl;
 
   bool _guardando = false;
+  bool _guardandoLock = false;
+  bool _intentoGuardar = false;
   String? _error;
-  Map<String, String> _erroresCampos = const {};
-
-  void _limpiarErrorCampo(String clave) {
-    if (_erroresCampos.containsKey(clave)) {
-      final copia = Map<String, String>.from(_erroresCampos);
-      copia.remove(clave);
-      setState(() => _erroresCampos = copia);
-    }
-  }
 
   @override
   void initState() {
@@ -1475,8 +1677,8 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
     super.dispose();
   }
 
-  Future<void> _guardar() async {
-    final perfilEditado = ClientePerfil(
+  ClientePerfil _construirPerfilEditado() {
+    return ClientePerfil(
       id: widget.cliente.id,
       primerNombre: _primerNombreCtrl.text,
       segundoNombre: _segundoNombreCtrl.text,
@@ -1506,19 +1708,31 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
         pais: _paisCtrl.text,
       ),
     );
+  }
 
+  Future<void> _guardar() async {
+    if (_guardando || _guardandoLock) return;
+
+    final perfilEditado = _construirPerfilEditado();
     final errores = ClienteValidacion.validarCamposBase(perfilEditado);
     if (errores.isNotEmpty) {
       setState(() {
-        _erroresCampos = errores;
-        _error = errores.values.first;
+        _intentoGuardar = true;
+        _error =
+            'Corrige los ${errores.length} campos con observaciones antes de guardar el expediente.';
       });
       return;
     }
-    if (_erroresCampos.isNotEmpty) {
-      setState(() => _erroresCampos = const {});
+
+    if (!ClienteValidacion.tieneCambiosPerfil(perfilEditado, widget.cliente)) {
+      setState(() {
+        _error =
+            'No realizaste modificaciones en el expediente del cliente; no se envió ninguna petición innecesaria.';
+      });
+      return;
     }
 
+    _guardandoLock = true;
     setState(() {
       _guardando = true;
       _error = null;
@@ -1537,6 +1751,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
       if (!mounted) return;
       setState(() => _error = 'No fue posible actualizar los datos del cliente.');
     } finally {
+      _guardandoLock = false;
       if (mounted) {
         setState(() => _guardando = false);
       }
@@ -1546,36 +1761,52 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
   Widget _campo(
     TextEditingController ctrl,
     String etiqueta, {
+    required String clave,
+    required Map<String, String> erroresEnVivo,
+    bool requerido = true,
     TextInputType? tipo,
     int? maxLength,
     List<TextInputFormatter>? inputFormatters,
-    String? errorText,
     String? helperText,
     TextCapitalization textCapitalization = TextCapitalization.none,
-    ValueChanged<String>? onChanged,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: ctrl,
-        keyboardType: tipo,
-        maxLength: maxLength,
-        inputFormatters: inputFormatters,
-        textCapitalization: textCapitalization,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: etiqueta,
-          errorText: errorText,
-          helperText: helperText,
-          errorMaxLines: 2,
-          counterText: maxLength != null ? '' : null,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: ctrl,
+            keyboardType: tipo,
+            maxLength: maxLength,
+            inputFormatters: inputFormatters,
+            textCapitalization: textCapitalization,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: InputDecoration(
+              labelText: etiqueta,
+              counterText: maxLength != null ? '' : null,
+            ),
+          ),
+          FieldLiveStatusText(
+            valor: ctrl.text,
+            error: erroresEnVivo[clave],
+            requerido: requerido,
+            mostrarErrorVacio: _intentoGuardar,
+            ayudaPendiente: helperText ?? 'dato requerido',
+            ayudaValido: 'Válido',
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final perfilActual = _construirPerfilEditado();
+    final erroresEnVivo = ClienteValidacion.validarCamposBase(perfilActual);
+    final hayCambios = ClienteValidacion.tieneCambiosPerfil(perfilActual, widget.cliente);
+
     return Scaffold(
       appBar: AppBar(title: Text('Editar Cliente #${widget.cliente.id}')),
       body: SingleChildScrollView(
@@ -1610,140 +1841,143 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                     _campo(
                       _primerNombreCtrl,
                       'Primer nombre *',
+                      clave: 'primerNombre',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras (solo letras)',
-                      errorText: _erroresCampos['primerNombre'],
-                      onChanged: (_) => _limpiarErrorCampo('primerNombre'),
+                      helperText: '3 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _segundoNombreCtrl,
                       'Segundo nombre',
+                      clave: 'segundoNombre',
+                      erroresEnVivo: erroresEnVivo,
+                      requerido: false,
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Opcional (mín. 3 letras si aplica)',
-                      errorText: _erroresCampos['segundoNombre'],
-                      onChanged: (_) => _limpiarErrorCampo('segundoNombre'),
+                      helperText: '3 a 50 letras si aplica',
                     ),
                     _campo(
                       _apellidoPaternoCtrl,
                       'Apellido paterno *',
+                      clave: 'apellidoPaterno',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras (solo letras)',
-                      errorText: _erroresCampos['apellidoPaterno'],
-                      onChanged: (_) => _limpiarErrorCampo('apellidoPaterno'),
+                      helperText: '3 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _apellidoMaternoCtrl,
                       'Apellido materno *',
+                      clave: 'apellidoMaterno',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras (solo letras)',
-                      errorText: _erroresCampos['apellidoMaterno'],
-                      onChanged: (_) => _limpiarErrorCampo('apellidoMaterno'),
+                      helperText: '3 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _correoCtrl,
                       'Correo electrónico *',
+                      clave: 'correo',
+                      erroresEnVivo: erroresEnVivo,
                       tipo: TextInputType.emailAddress,
                       maxLength: 100,
                       inputFormatters: [ValidacionFormatters.sinEspacios],
-                      helperText: 'Sin espacios (6 a 100 caracteres)',
-                      errorText: _erroresCampos['correo'],
-                      onChanged: (_) => _limpiarErrorCampo('correo'),
+                      helperText: 'sin espacios (6 a 100 caracteres)',
                     ),
                     _campo(
                       _telefonoMovilCtrl,
                       'Teléfono móvil *',
+                      clave: 'telefonoMovil',
+                      erroresEnVivo: erroresEnVivo,
                       tipo: TextInputType.phone,
                       maxLength: 10,
                       inputFormatters: [ValidacionFormatters.soloDigitos],
                       helperText: '10 dígitos numéricos sin espacios',
-                      errorText: _erroresCampos['telefonoMovil'],
-                      onChanged: (_) => _limpiarErrorCampo('telefonoMovil'),
                     ),
                     _campo(
                       _telefonoAltCtrl,
                       'Teléfono alternativo',
+                      clave: 'telefonoAlternativo',
+                      erroresEnVivo: erroresEnVivo,
+                      requerido: false,
                       tipo: TextInputType.phone,
                       maxLength: 10,
                       inputFormatters: [ValidacionFormatters.soloDigitos],
-                      helperText: 'Opcional (10 dígitos distintos al móvil)',
-                      errorText: _erroresCampos['telefonoAlternativo'],
-                      onChanged: (_) => _limpiarErrorCampo('telefonoAlternativo'),
+                      helperText: '10 dígitos distintos al móvil',
                     ),
                     _campo(
                       _fechaNacCtrl,
                       'Fecha de nacimiento (AAAA-MM-DD) *',
+                      clave: 'fechaNacimiento',
+                      erroresEnVivo: erroresEnVivo,
                       tipo: TextInputType.datetime,
                       maxLength: 10,
                       inputFormatters: [ValidacionFormatters.fechaIso],
-                      helperText: 'Edad válida de 18 a 120 años',
-                      errorText: _erroresCampos['fechaNacimiento'],
-                      onChanged: (_) => _limpiarErrorCampo('fechaNacimiento'),
+                      helperText: 'edad válida de 18 a 120 años',
                     ),
                     _campo(
                       _sexoCtrl,
                       'Sexo *',
+                      clave: 'sexo',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 20,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      errorText: _erroresCampos['sexo'],
-                      onChanged: (_) => _limpiarErrorCampo('sexo'),
+                      helperText: 'solo letras',
                     ),
                     _campo(
                       _nacionalidadCtrl,
                       'Nacionalidad *',
+                      clave: 'nacionalidad',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 40,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras',
-                      errorText: _erroresCampos['nacionalidad'],
-                      onChanged: (_) => _limpiarErrorCampo('nacionalidad'),
+                      helperText: '3 a 40 letras',
                     ),
                     _campo(
                       _estadoCivilCtrl,
                       'Estado civil *',
+                      clave: 'estadoCivil',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 30,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras',
-                      errorText: _erroresCampos['estadoCivil'],
-                      onChanged: (_) => _limpiarErrorCampo('estadoCivil'),
+                      helperText: '3 a 30 letras',
                     ),
                     _campo(
                       _ocupacionCtrl,
                       'Ocupación *',
+                      clave: 'ocupacion',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 80,
                       textCapitalization: TextCapitalization.sentences,
                       inputFormatters: [ValidacionFormatters.ocupacion],
-                      helperText: 'Mín. 3 caracteres sin números',
-                      errorText: _erroresCampos['ocupacion'],
-                      onChanged: (_) => _limpiarErrorCampo('ocupacion'),
+                      helperText: '3 a 80 caracteres sin números',
                     ),
                     _campo(
                       _empresaCtrl,
                       'Empresa *',
+                      clave: 'empresa',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 100,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.empresa],
-                      helperText: 'Mín. 2 caracteres',
-                      errorText: _erroresCampos['empresa'],
-                      onChanged: (_) => _limpiarErrorCampo('empresa'),
+                      helperText: '2 a 100 caracteres',
                     ),
                     _campo(
                       _ingresoCtrl,
                       'Ingreso mensual (MXN) *',
+                      clave: 'ingresoMensual',
+                      erroresEnVivo: erroresEnVivo,
                       tipo: const TextInputType.numberWithOptions(decimal: true),
                       maxLength: 11,
                       inputFormatters: [ValidacionFormatters.decimal],
-                      helperText: 'Mayor a 0 y máx. 2 decimales',
-                      errorText: _erroresCampos['ingresoMensual'],
-                      onChanged: (_) => _limpiarErrorCampo('ingresoMensual'),
+                      helperText: 'mayor a 0 y máx. 2 decimales',
                     ),
                   ],
                 ),
@@ -1754,82 +1988,89 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                     _campo(
                       _calleCtrl,
                       'Calle *',
+                      clave: 'domicilio.calle',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 100,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.calle],
-                      helperText: 'Mín. 3 caracteres',
-                      errorText: _erroresCampos['domicilio.calle'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.calle'),
+                      helperText: '3 a 100 caracteres',
                     ),
                     _campo(
                       _numExtCtrl,
                       'Número exterior *',
+                      clave: 'domicilio.numeroExterior',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 20,
                       inputFormatters: [ValidacionFormatters.numeroDomicilio],
                       helperText: '1 a 20 caracteres sin espacios',
-                      errorText: _erroresCampos['domicilio.numeroExterior'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.numeroExterior'),
                     ),
                     _campo(
                       _numIntCtrl,
                       'Número interior',
+                      clave: 'domicilio.numeroInterior',
+                      erroresEnVivo: erroresEnVivo,
+                      requerido: false,
                       maxLength: 20,
                       inputFormatters: [ValidacionFormatters.numeroDomicilio],
-                      helperText: 'Opcional, sin espacios',
-                      errorText: _erroresCampos['domicilio.numeroInterior'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.numeroInterior'),
+                      helperText: 'máx. 20 sin espacios',
                     ),
                     _campo(
                       _coloniaCtrl,
                       'Colonia *',
+                      clave: 'domicilio.colonia',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 80,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.colonia],
-                      helperText: 'Mín. 3 caracteres',
-                      errorText: _erroresCampos['domicilio.colonia'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.colonia'),
+                      helperText: '3 a 80 caracteres',
                     ),
                     _campo(
                       _municipioCtrl,
                       'Municipio *',
+                      clave: 'domicilio.municipio',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 80,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.lugar],
-                      helperText: 'Mín. 3 letras',
-                      errorText: _erroresCampos['domicilio.municipio'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.municipio'),
+                      helperText: '3 a 80 letras',
                     ),
                     _campo(
                       _estadoCtrl,
                       'Estado *',
+                      clave: 'domicilio.estado',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 60,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.lugar],
-                      helperText: 'Mín. 2 letras',
-                      errorText: _erroresCampos['domicilio.estado'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.estado'),
+                      helperText: '2 a 60 letras',
                     ),
                     _campo(
                       _cpCtrl,
                       'Código postal *',
+                      clave: 'domicilio.codigoPostal',
+                      erroresEnVivo: erroresEnVivo,
                       tipo: TextInputType.number,
                       maxLength: 5,
                       inputFormatters: [ValidacionFormatters.soloDigitos],
                       helperText: '5 dígitos exactos',
-                      errorText: _erroresCampos['domicilio.codigoPostal'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.codigoPostal'),
                     ),
                     _campo(
                       _paisCtrl,
                       'País *',
+                      clave: 'domicilio.pais',
+                      erroresEnVivo: erroresEnVivo,
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'Mín. 3 letras',
-                      errorText: _erroresCampos['domicilio.pais'],
-                      onChanged: (_) => _limpiarErrorCampo('domicilio.pais'),
+                      helperText: '3 a 50 letras',
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                FormValidationSummaryBanner(
+                  totalPendientes: erroresEnVivo.length,
+                  sinCambios: !hayCambios,
+                  textoListo: 'Expediente válido y listo para guardar cambios.',
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(

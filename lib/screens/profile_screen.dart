@@ -7,6 +7,7 @@ import '../services/cliente_service.dart';
 import '../state/session_controller.dart';
 import '../utils/input_formatters.dart';
 import '../widgets/bbva_client_card.dart';
+import '../widgets/live_validation_widgets.dart';
 import '../widgets/responsive_form_grid.dart';
 import 'login_screen.dart';
 
@@ -32,21 +33,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ClientePerfil? _perfil;
 
   bool _guardandoPerfil = false;
+  bool _guardandoPerfilLock = false;
+  bool _intentoGuardarPerfil = false;
   String? _errorPerfil;
   String? _exitoPerfil;
 
   bool _guardandoPassword = false;
+  bool _guardandoPasswordLock = false;
   String? _errorPassword;
   String? _exitoPassword;
-  Map<String, String> _erroresCampos = const {};
-
-  void _limpiarErrorCampo(String clave) {
-    if (_erroresCampos.containsKey(clave)) {
-      final copia = Map<String, String>.from(_erroresCampos);
-      copia.remove(clave);
-      setState(() => _erroresCampos = copia);
-    }
-  }
 
   final _primerNombreCtrl = TextEditingController();
   final _segundoNombreCtrl = TextEditingController();
@@ -220,22 +215,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _guardarPerfil() async {
     final base = _perfil;
-    if (base == null) return;
+    if (base == null || _guardandoPerfil || _guardandoPerfilLock) return;
 
     final candidato = _construirPerfilDesdeControllers(base);
     final errores = ClienteValidacion.validarCamposBase(candidato);
     if (errores.isNotEmpty) {
       setState(() {
-        _erroresCampos = errores;
-        _errorPerfil = errores.values.first;
+        _intentoGuardarPerfil = true;
+        _errorPerfil =
+            'Corrige los ${errores.length} campos con observaciones antes de actualizar tu perfil.';
         _exitoPerfil = null;
       });
       return;
     }
-    if (_erroresCampos.isNotEmpty) {
-      setState(() => _erroresCampos = const {});
+
+    if (!ClienteValidacion.tieneCambiosPerfil(candidato, base)) {
+      setState(() {
+        _errorPerfil =
+            'No realizaste modificaciones respecto a tus datos actuales; no se envió ninguna petición innecesaria.';
+        _exitoPerfil = null;
+      });
+      return;
     }
 
+    _guardandoPerfilLock = true;
     setState(() {
       _guardandoPerfil = true;
       _errorPerfil = null;
@@ -252,6 +255,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       setState(() {
         _perfil = actualizado;
+        _intentoGuardarPerfil = false;
         _exitoPerfil = 'Los datos de tu cuenta y domicilio fueron actualizados correctamente.';
       });
     } on ApiException catch (e) {
@@ -266,6 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _errorPerfil = 'No fue posible actualizar los datos del cliente.';
       });
     } finally {
+      _guardandoPerfilLock = false;
       if (mounted) {
         setState(() {
           _guardandoPerfil = false;
@@ -275,6 +280,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _cambiarPassword() async {
+    if (_guardandoPassword || _guardandoPasswordLock) return;
+
     setState(() {
       _errorPassword = null;
       _exitoPassword = null;
@@ -284,8 +291,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final nueva = _passwordNuevaCtrl.text;
     final confirmar = _confirmarPasswordCtrl.text;
 
-    if (actual.trim().isEmpty) {
-      setState(() => _errorPassword = 'Ingresa tu contraseña actual.');
+    if (actual.trim().isEmpty || RegExp(r'\s').hasMatch(actual)) {
+      setState(() => _errorPassword = 'Ingresa tu contraseña actual sin espacios en blanco.');
       return;
     }
     final errNueva = ClienteValidacion.validarPassword(nueva);
@@ -305,6 +312,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
+    _guardandoPasswordLock = true;
     setState(() => _guardandoPassword = true);
 
     try {
@@ -324,7 +332,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final mensaje = await _clienteService.cambiarPassword(
         usuarioId: usuarioId,
-        passwordActual: actual,
+        passwordActual: actual.trim(),
         passwordNueva: nueva,
       );
       if (!mounted) return;
@@ -342,6 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() => _errorPassword = 'No fue posible actualizar la contraseña.');
     } finally {
+      _guardandoPasswordLock = false;
       if (mounted) {
         setState(() => _guardandoPassword = false);
       }
@@ -449,26 +458,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
     bool obscureText = false,
     int? maxLength,
     List<TextInputFormatter>? inputFormatters,
+    String? clave,
+    Map<String, String>? erroresEnVivo,
+    bool requerido = true,
     String? helperText,
-    String? errorText,
     TextCapitalization textCapitalization = TextCapitalization.none,
-    ValueChanged<String>? onChanged,
   }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      obscureText: obscureText,
-      maxLength: maxLength,
-      inputFormatters: inputFormatters,
-      textCapitalization: textCapitalization,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        labelText: etiqueta,
-        helperText: helperText,
-        errorText: errorText,
-        errorMaxLines: 2,
-        counterText: '',
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: controller,
+          keyboardType: keyboardType,
+          obscureText: obscureText,
+          maxLength: maxLength,
+          inputFormatters: inputFormatters,
+          textCapitalization: textCapitalization,
+          onChanged: (_) => setState(() {
+            if (clave != null) {
+              _errorPerfil = null;
+              _exitoPerfil = null;
+            } else {
+              _errorPassword = null;
+              _exitoPassword = null;
+            }
+          }),
+          decoration: InputDecoration(
+            labelText: etiqueta,
+            counterText: '',
+          ),
+        ),
+        if (clave != null && erroresEnVivo != null)
+          FieldLiveStatusText(
+            valor: controller.text,
+            error: erroresEnVivo[clave],
+            requerido: requerido,
+            mostrarErrorVacio: _intentoGuardarPerfil,
+            ayudaPendiente: helperText ?? 'dato requerido',
+            ayudaValido: 'Válido',
+          ),
+      ],
     );
   }
 
@@ -538,6 +568,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     final perfil = _perfil!;
+    final candidatoVivo = _construirPerfilDesdeControllers(perfil);
+    final erroresEnVivo = ClienteValidacion.validarCamposBase(candidatoVivo);
+    final hayCambiosPerfil = ClienteValidacion.tieneCambiosPerfil(candidatoVivo, perfil);
+
+    final passActualTxt = _passwordActualCtrl.text;
+    final passNuevaTxt = _passwordNuevaCtrl.text;
+    final passConfirmarTxt = _confirmarPasswordCtrl.text;
+    final errorPassActualVivo = passActualTxt.isEmpty
+        ? 'Requerido'
+        : (passActualTxt.trim().isEmpty || RegExp(r'\s').hasMatch(passActualTxt))
+            ? 'No puede contener espacios en blanco.'
+            : null;
+    final errorPassNuevaVivo = passNuevaTxt.isEmpty
+        ? 'Requerido'
+        : ClienteValidacion.validarPassword(passNuevaTxt) != null
+            ? 'Completa los requisitos de seguridad de 8 a 12 caracteres.'
+            : (passActualTxt.trim().isNotEmpty && passNuevaTxt == passActualTxt)
+                ? 'Debe ser distinta a tu contraseña actual.'
+                : null;
+    final errorPassConfirmarVivo = passConfirmarTxt.isEmpty
+        ? 'Requerido'
+        : passNuevaTxt != passConfirmarTxt
+            ? 'Aún no coincide con la nueva contraseña.'
+            : null;
+    final pendientesPassword = (errorPassActualVivo != null ? 1 : 0) +
+        (errorPassNuevaVivo != null ? 1 : 0) +
+        (errorPassConfirmarVivo != null ? 1 : 0);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -602,140 +659,143 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           _campo(
                             'Primer nombre *',
                             _primerNombreCtrl,
+                            clave: 'primerNombre',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras (solo letras)',
-                            errorText: _erroresCampos['primerNombre'],
-                            onChanged: (_) => _limpiarErrorCampo('primerNombre'),
+                            helperText: '3 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Segundo nombre',
                             _segundoNombreCtrl,
+                            clave: 'segundoNombre',
+                            erroresEnVivo: erroresEnVivo,
+                            requerido: false,
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Opcional (mín. 3 letras si aplica)',
-                            errorText: _erroresCampos['segundoNombre'],
-                            onChanged: (_) => _limpiarErrorCampo('segundoNombre'),
+                            helperText: '3 a 50 letras si aplica',
                           ),
                           _campo(
                             'Apellido paterno *',
                             _apellidoPaternoCtrl,
+                            clave: 'apellidoPaterno',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras (solo letras)',
-                            errorText: _erroresCampos['apellidoPaterno'],
-                            onChanged: (_) => _limpiarErrorCampo('apellidoPaterno'),
+                            helperText: '3 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Apellido materno *',
                             _apellidoMaternoCtrl,
+                            clave: 'apellidoMaterno',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras (solo letras)',
-                            errorText: _erroresCampos['apellidoMaterno'],
-                            onChanged: (_) => _limpiarErrorCampo('apellidoMaterno'),
+                            helperText: '3 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Correo electrónico *',
                             _correoCtrl,
+                            clave: 'correo',
+                            erroresEnVivo: erroresEnVivo,
                             keyboardType: TextInputType.emailAddress,
                             maxLength: 100,
                             inputFormatters: [ValidacionFormatters.sinEspacios],
-                            helperText: 'Sin espacios (6 a 100 caracteres)',
-                            errorText: _erroresCampos['correo'],
-                            onChanged: (_) => _limpiarErrorCampo('correo'),
+                            helperText: 'sin espacios (6 a 100 caracteres)',
                           ),
                           _campo(
                             'Teléfono móvil (10 dígitos) *',
                             _telefonoMovilCtrl,
+                            clave: 'telefonoMovil',
+                            erroresEnVivo: erroresEnVivo,
                             keyboardType: TextInputType.phone,
                             maxLength: 10,
                             inputFormatters: [ValidacionFormatters.soloDigitos],
                             helperText: '10 dígitos numéricos sin espacios',
-                            errorText: _erroresCampos['telefonoMovil'],
-                            onChanged: (_) => _limpiarErrorCampo('telefonoMovil'),
                           ),
                           _campo(
                             'Teléfono alternativo',
                             _telefonoAltCtrl,
+                            clave: 'telefonoAlternativo',
+                            erroresEnVivo: erroresEnVivo,
+                            requerido: false,
                             keyboardType: TextInputType.phone,
                             maxLength: 10,
                             inputFormatters: [ValidacionFormatters.soloDigitos],
-                            helperText: 'Opcional (10 dígitos distintos al móvil)',
-                            errorText: _erroresCampos['telefonoAlternativo'],
-                            onChanged: (_) => _limpiarErrorCampo('telefonoAlternativo'),
+                            helperText: '10 dígitos distintos al móvil',
                           ),
                           _campo(
                             'Fecha de nacimiento (AAAA-MM-DD) *',
                             _fechaNacCtrl,
+                            clave: 'fechaNacimiento',
+                            erroresEnVivo: erroresEnVivo,
                             keyboardType: TextInputType.datetime,
                             maxLength: 10,
                             inputFormatters: [ValidacionFormatters.fechaIso],
-                            helperText: 'Edad válida de 18 a 120 años',
-                            errorText: _erroresCampos['fechaNacimiento'],
-                            onChanged: (_) => _limpiarErrorCampo('fechaNacimiento'),
+                            helperText: 'edad válida de 18 a 120 años',
                           ),
                           _campo(
                             'Sexo *',
                             _sexoCtrl,
+                            clave: 'sexo',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 20,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            errorText: _erroresCampos['sexo'],
-                            onChanged: (_) => _limpiarErrorCampo('sexo'),
+                            helperText: 'solo letras',
                           ),
                           _campo(
                             'Estado civil *',
                             _estadoCivilCtrl,
+                            clave: 'estadoCivil',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 30,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras',
-                            errorText: _erroresCampos['estadoCivil'],
-                            onChanged: (_) => _limpiarErrorCampo('estadoCivil'),
+                            helperText: '3 a 30 letras',
                           ),
                           _campo(
                             'Nacionalidad *',
                             _nacionalidadCtrl,
+                            clave: 'nacionalidad',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 40,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras',
-                            errorText: _erroresCampos['nacionalidad'],
-                            onChanged: (_) => _limpiarErrorCampo('nacionalidad'),
+                            helperText: '3 a 40 letras',
                           ),
                           _campo(
                             'Ocupación *',
                             _ocupacionCtrl,
+                            clave: 'ocupacion',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 80,
                             textCapitalization: TextCapitalization.sentences,
                             inputFormatters: [ValidacionFormatters.ocupacion],
-                            helperText: 'Mín. 3 caracteres sin números',
-                            errorText: _erroresCampos['ocupacion'],
-                            onChanged: (_) => _limpiarErrorCampo('ocupacion'),
+                            helperText: '3 a 80 caracteres sin números',
                           ),
                           _campo(
                             'Empresa *',
                             _empresaCtrl,
+                            clave: 'empresa',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 100,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.empresa],
-                            helperText: 'Mín. 2 caracteres',
-                            errorText: _erroresCampos['empresa'],
-                            onChanged: (_) => _limpiarErrorCampo('empresa'),
+                            helperText: '2 a 100 caracteres',
                           ),
                           _campo(
                             'Ingreso mensual (MXN) *',
                             _ingresoCtrl,
+                            clave: 'ingresoMensual',
+                            erroresEnVivo: erroresEnVivo,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             maxLength: 11,
                             inputFormatters: [ValidacionFormatters.decimal],
-                            helperText: 'Mayor a 0 y máx. 2 decimales',
-                            errorText: _erroresCampos['ingresoMensual'],
-                            onChanged: (_) => _limpiarErrorCampo('ingresoMensual'),
+                            helperText: 'mayor a 0 y máx. 2 decimales',
                           ),
                         ],
                       ),
@@ -745,82 +805,89 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           _campo(
                             'Calle *',
                             _calleCtrl,
+                            clave: 'domicilio.calle',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 100,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.calle],
-                            helperText: 'Mín. 3 caracteres',
-                            errorText: _erroresCampos['domicilio.calle'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.calle'),
+                            helperText: '3 a 100 caracteres',
                           ),
                           _campo(
                             'Número exterior *',
                             _numExtCtrl,
+                            clave: 'domicilio.numeroExterior',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 20,
                             inputFormatters: [ValidacionFormatters.numeroDomicilio],
                             helperText: '1 a 20 caracteres sin espacios',
-                            errorText: _erroresCampos['domicilio.numeroExterior'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.numeroExterior'),
                           ),
                           _campo(
                             'Número interior',
                             _numIntCtrl,
+                            clave: 'domicilio.numeroInterior',
+                            erroresEnVivo: erroresEnVivo,
+                            requerido: false,
                             maxLength: 20,
                             inputFormatters: [ValidacionFormatters.numeroDomicilio],
-                            helperText: 'Opcional, sin espacios',
-                            errorText: _erroresCampos['domicilio.numeroInterior'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.numeroInterior'),
+                            helperText: 'máx. 20 sin espacios',
                           ),
                           _campo(
                             'Colonia *',
                             _coloniaCtrl,
+                            clave: 'domicilio.colonia',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 80,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.colonia],
-                            helperText: 'Mín. 3 caracteres',
-                            errorText: _erroresCampos['domicilio.colonia'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.colonia'),
+                            helperText: '3 a 80 caracteres',
                           ),
                           _campo(
                             'Municipio / Alcaldía *',
                             _municipioCtrl,
+                            clave: 'domicilio.municipio',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 80,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.lugar],
-                            helperText: 'Mín. 3 letras',
-                            errorText: _erroresCampos['domicilio.municipio'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.municipio'),
+                            helperText: '3 a 80 letras',
                           ),
                           _campo(
                             'Estado *',
                             _estadoCtrl,
+                            clave: 'domicilio.estado',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 60,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.lugar],
-                            helperText: 'Mín. 2 letras',
-                            errorText: _erroresCampos['domicilio.estado'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.estado'),
+                            helperText: '2 a 60 letras',
                           ),
                           _campo(
                             'Código postal (5 dígitos) *',
                             _cpCtrl,
+                            clave: 'domicilio.codigoPostal',
+                            erroresEnVivo: erroresEnVivo,
                             keyboardType: TextInputType.number,
                             maxLength: 5,
                             inputFormatters: [ValidacionFormatters.soloDigitos],
                             helperText: '5 dígitos exactos',
-                            errorText: _erroresCampos['domicilio.codigoPostal'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.codigoPostal'),
                           ),
                           _campo(
                             'País *',
                             _paisCtrl,
+                            clave: 'domicilio.pais',
+                            erroresEnVivo: erroresEnVivo,
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'Mín. 3 letras',
-                            errorText: _erroresCampos['domicilio.pais'],
-                            onChanged: (_) => _limpiarErrorCampo('domicilio.pais'),
+                            helperText: '3 a 50 letras',
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      FormValidationSummaryBanner(
+                        totalPendientes: erroresEnVivo.length,
+                        sinCambios: !hayCambiosPerfil,
+                        textoListo: 'Cambios válidos y listos para guardarse en tu perfil.',
                       ),
                       if (_errorPerfil != null) ...[
                         const SizedBox(height: 14),
@@ -869,6 +936,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         maxLength: 72,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
                       ),
+                      FieldLiveStatusText(
+                        valor: passActualTxt,
+                        error: errorPassActualVivo,
+                        ayudaPendiente: 'ingresa tu contraseña vigente sin espacios',
+                        ayudaValido: 'Contraseña actual capturada',
+                      ),
                       const SizedBox(height: 12),
                       _campo(
                         'Nueva contraseña *',
@@ -876,7 +949,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         obscureText: true,
                         maxLength: 12,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
-                        helperText: '8 a 12 caracteres sin espacios (mayúscula, minúscula, número y símbolo)',
+                      ),
+                      FieldLiveStatusText(
+                        valor: passNuevaTxt,
+                        error: errorPassNuevaVivo,
+                        ayudaPendiente: '8 a 12 caracteres seguros sin espacios',
+                        ayudaValido: 'Nueva contraseña segura válida',
                       ),
                       const SizedBox(height: 12),
                       _campo(
@@ -885,6 +963,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         obscureText: true,
                         maxLength: 12,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
+                      ),
+                      FieldLiveStatusText(
+                        valor: passConfirmarTxt,
+                        error: errorPassConfirmarVivo,
+                        ayudaPendiente: 'repite la nueva contraseña',
+                        ayudaValido: 'Confirmación idéntica',
+                      ),
+                      const SizedBox(height: 12),
+                      PasswordLiveChecklistCard(
+                        password: passNuevaTxt,
+                        confirmarPassword: passConfirmarTxt,
+                        passwordActualParaComparar: passActualTxt,
+                      ),
+                      const SizedBox(height: 12),
+                      FormValidationSummaryBanner(
+                        totalPendientes: pendientesPassword,
+                        textoListo: 'Contraseña nueva validada y lista para actualizarse.',
                       ),
                       if (_errorPassword != null) ...[
                         const SizedBox(height: 14),

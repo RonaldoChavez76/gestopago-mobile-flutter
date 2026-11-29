@@ -7,6 +7,7 @@ import '../core/network/api_client.dart';
 import '../models/auth_models.dart';
 import '../state/session_controller.dart';
 import '../widgets/auth_text_field.dart';
+import '../widgets/live_validation_widgets.dart';
 import 'home_shell_screen.dart';
 
 class TwoFactorScreen extends StatefulWidget {
@@ -37,6 +38,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   late Login2faChallenge _currentChallenge;
   late int _segundosRestantes;
   Timer? _timer;
+  bool _envioEnCurso = false;
   String? _errorMensaje;
 
   @override
@@ -75,6 +77,8 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   }
 
   Future<void> _reenviarCodigo() async {
+    if (_envioEnCurso || widget.sessionController.cargando) return;
+    _envioEnCurso = true;
     setState(() => _errorMensaje = null);
     try {
       final nuevoReto = await widget.sessionController.iniciarPreLogin(
@@ -102,11 +106,17 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _errorMensaje = e.message);
+    } finally {
+      _envioEnCurso = false;
     }
   }
 
   Future<void> _verificarCodigo() async {
+    if (_envioEnCurso || widget.sessionController.cargando || _segundosRestantes <= 0) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    _envioEnCurso = true;
     setState(() => _errorMensaje = null);
 
     try {
@@ -127,6 +137,8 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _errorMensaje = e.message);
+    } finally {
+      _envioEnCurso = false;
     }
   }
 
@@ -251,7 +263,10 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                                     const SizedBox(width: 8),
                                     TextButton.icon(
                                       onPressed: () {
-                                        _otpController.text = _currentChallenge.codigoOtp;
+                                        setState(() {
+                                          _otpController.text = _currentChallenge.codigoOtp;
+                                          _errorMensaje = null;
+                                        });
                                         Clipboard.setData(
                                           ClipboardData(text: _currentChallenge.codigoOtp),
                                         );
@@ -296,6 +311,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                           ],
+                          onChanged: (_) => setState(() => _errorMensaje = null),
                           validator: (value) {
                             final text = (value ?? '').trim();
                             if (text.isEmpty) {
@@ -306,6 +322,26 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                             }
                             return null;
                           },
+                        ),
+                        FieldLiveStatusText(
+                          valor: _otpController.text,
+                          error: _segundosRestantes <= 0
+                              ? 'El código expiró; solicita uno nuevo.'
+                              : _otpController.text.trim().isEmpty
+                                  ? 'Requerido'
+                                  : !RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim())
+                                      ? 'Faltan ${6 - _otpController.text.trim().length} dígitos numéricos.'
+                                      : null,
+                          ayudaPendiente: '6 dígitos numéricos del código OTP',
+                          ayudaValido: 'Código OTP de 6 dígitos completo',
+                        ),
+                        const SizedBox(height: 12),
+                        FormValidationSummaryBanner(
+                          totalPendientes: (_segundosRestantes <= 0 ||
+                                  !RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim()))
+                              ? 1
+                              : 0,
+                          textoListo: 'Código OTP listo para verificar en el servidor.',
                         ),
                         if (_errorMensaje != null) ...[
                           const SizedBox(height: 14),
