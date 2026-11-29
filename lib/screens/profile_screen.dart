@@ -48,7 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _apellidoPaternoCtrl = TextEditingController();
   final _apellidoMaternoCtrl = TextEditingController();
   final _fechaNacCtrl = TextEditingController();
-  final _sexoCtrl = TextEditingController();
+  String _sexoSeleccionado = 'MASCULINO';
   final _nacionalidadCtrl = TextEditingController();
   final _estadoCivilCtrl = TextEditingController();
   final _correoCtrl = TextEditingController();
@@ -76,17 +76,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     _clienteService =
         widget.clienteService ?? ClienteService(apiClient: widget.sessionController.apiClient);
+    widget.sessionController.addListener(_onControllerChanged);
     _cargarPerfil();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    widget.sessionController.removeListener(_onControllerChanged);
     _primerNombreCtrl.dispose();
     _segundoNombreCtrl.dispose();
     _apellidoPaternoCtrl.dispose();
     _apellidoMaternoCtrl.dispose();
     _fechaNacCtrl.dispose();
-    _sexoCtrl.dispose();
     _nacionalidadCtrl.dispose();
     _estadoCivilCtrl.dispose();
     _correoCtrl.dispose();
@@ -115,7 +122,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _apellidoPaternoCtrl.text = perfil.apellidoPaterno;
     _apellidoMaternoCtrl.text = perfil.apellidoMaterno;
     _fechaNacCtrl.text = perfil.fechaNacimiento;
-    _sexoCtrl.text = perfil.sexo;
+    _sexoSeleccionado = perfil.sexo.trim().toUpperCase() == 'FEMENINO' ? 'FEMENINO' : 'MASCULINO';
     _nacionalidadCtrl.text = perfil.nacionalidad;
     _estadoCivilCtrl.text = perfil.estadoCivil;
     _correoCtrl.text = perfil.correo;
@@ -144,7 +151,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       fechaNacimiento: _fechaNacCtrl.text,
       curp: base.curp,
       rfc: base.rfc,
-      sexo: _sexoCtrl.text,
+      sexo: _sexoSeleccionado,
       nacionalidad: _nacionalidadCtrl.text,
       estadoCivil: _estadoCivilCtrl.text,
       correo: _correoCtrl.text,
@@ -187,8 +194,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
         return;
       }
-      final datos = await _clienteService.consultarPerfil(clienteId);
+      final datosRaw = await _clienteService.consultarPerfil(clienteId);
       if (!mounted) return;
+      final sexoNorm = datosRaw.sexo.trim().toUpperCase() == 'FEMENINO' ? 'FEMENINO' : 'MASCULINO';
+      final datos = ClientePerfil(
+        id: datosRaw.id,
+        primerNombre: datosRaw.primerNombre,
+        segundoNombre: datosRaw.segundoNombre,
+        apellidoPaterno: datosRaw.apellidoPaterno,
+        apellidoMaterno: datosRaw.apellidoMaterno,
+        fechaNacimiento: datosRaw.fechaNacimiento,
+        curp: datosRaw.curp,
+        rfc: datosRaw.rfc,
+        sexo: sexoNorm,
+        nacionalidad: datosRaw.nacionalidad,
+        estadoCivil: datosRaw.estadoCivil,
+        correo: datosRaw.correo,
+        telefonoMovil: datosRaw.telefonoMovil,
+        telefonoAlternativo: datosRaw.telefonoAlternativo,
+        ocupacion: datosRaw.ocupacion,
+        empresa: datosRaw.empresa,
+        ingresoMensual: datosRaw.ingresoMensual,
+        activo: datosRaw.activo,
+        domicilio: datosRaw.domicilio,
+      );
       _aplicarPerfilAControllers(datos);
       setState(() {
         _perfil = datos;
@@ -231,8 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!ClienteValidacion.tieneCambiosPerfil(candidato, base)) {
       setState(() {
-        _errorPerfil =
-            'No realizaste modificaciones respecto a tus datos actuales; no se envió ninguna petición innecesaria.';
+        _errorPerfil = 'No realizaste ningún cambio en tus datos actuales.';
         _exitoPerfil = null;
       });
       return;
@@ -633,6 +661,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 curp: perfil.curp,
                 rfc: perfil.rfc,
                 clienteId: perfil.id,
+                saldoOculto: widget.sessionController.saldoOculto,
+                onAlternarSaldoOculto: widget.sessionController.alternarSaldoOculto,
               ),
               const SizedBox(height: 16),
               Card(
@@ -738,14 +768,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             inputFormatters: [ValidacionFormatters.fechaIso],
                             helperText: 'edad válida de 18 a 120 años',
                           ),
-                          _campo(
-                            'Sexo *',
-                            _sexoCtrl,
-                            clave: 'sexo',
-                            erroresEnVivo: erroresEnVivo,
-                            maxLength: 20,
-                            inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: 'solo letras',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DropdownButtonFormField<String>(
+                                initialValue: _sexoSeleccionado,
+                                decoration: const InputDecoration(
+                                  labelText: 'Sexo *',
+                                ),
+                                items: const [
+                                  DropdownMenuItem(value: 'MASCULINO', child: Text('MASCULINO')),
+                                  DropdownMenuItem(value: 'FEMENINO', child: Text('FEMENINO')),
+                                ],
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setState(() {
+                                      _sexoSeleccionado = val;
+                                      _errorPerfil = null;
+                                      _exitoPerfil = null;
+                                    });
+                                  }
+                                },
+                              ),
+                              FieldLiveStatusText(
+                                valor: _sexoSeleccionado,
+                                error: erroresEnVivo['sexo'],
+                                mostrarErrorVacio: _intentoGuardarPerfil,
+                                ayudaPendiente: 'selecciona sexo',
+                                ayudaValido: 'Seleccionado',
+                              ),
+                            ],
                           ),
                           _campo(
                             'Estado civil *',

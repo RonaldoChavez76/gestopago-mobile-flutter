@@ -475,7 +475,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 items: const [
                                   DropdownMenuItem(value: 'MASCULINO', child: Text('MASCULINO')),
                                   DropdownMenuItem(value: 'FEMENINO', child: Text('FEMENINO')),
-                                  DropdownMenuItem(value: 'OTRO', child: Text('OTRO')),
                                 ],
                                 onChanged: (val) {
                                   if (val != null) {

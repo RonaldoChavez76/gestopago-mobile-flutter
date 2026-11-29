@@ -29,6 +29,7 @@ class SessionController extends ChangeNotifier {
   late final AuthService _authService;
 
   bool _cargando = false;
+  bool _saldoOculto = false;
   String? _mensajeAlertaSesion;
 
   ApiClient get apiClient => _apiClient;
@@ -36,7 +37,13 @@ class SessionController extends ChangeNotifier {
   UserSession? get sesionActual => _storage.currentSession;
   bool get estaAutenticado => sesionActual != null;
   bool get cargando => _cargando;
+  bool get saldoOculto => _saldoOculto;
   String? get mensajeAlertaSesion => _mensajeAlertaSesion;
+
+  void alternarSaldoOculto() {
+    _saldoOculto = !_saldoOculto;
+    notifyListeners();
+  }
 
   void limpiarAlertaSesion() {
     if (_mensajeAlertaSesion != null) {
@@ -69,6 +76,7 @@ class SessionController extends ChangeNotifier {
 
   void cerrarSesionTrasBaja() {
     _storage.limpiarSesion();
+    _saldoOculto = false;
     _mensajeAlertaSesion =
         'Tu cuenta fue dada de baja correctamente y tu sesión ha sido cerrada.';
     notifyListeners();
@@ -156,6 +164,7 @@ class SessionController extends ChangeNotifier {
       await _authService.cerrarSesionEnServidor();
     } finally {
       _storage.limpiarSesion();
+      _saldoOculto = false;
       _cargando = false;
       notifyListeners();
     }

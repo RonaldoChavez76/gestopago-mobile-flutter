@@ -13,6 +13,8 @@ class BbvaClientCard extends StatefulWidget {
     this.curp,
     this.rfc,
     this.clienteId,
+    this.saldoOculto,
+    this.onAlternarSaldoOculto,
     super.key,
   });
 
@@ -26,6 +28,8 @@ class BbvaClientCard extends StatefulWidget {
   final String? curp;
   final String? rfc;
   final int? clienteId;
+  final bool? saldoOculto;
+  final VoidCallback? onAlternarSaldoOculto;
 
   @override
   State<BbvaClientCard> createState() => _BbvaClientCardState();
@@ -77,6 +81,8 @@ class _BbvaClientCardState extends State<BbvaClientCard> {
     final saldoTexto = widget.saldoCuenta != null
         ? '\$${widget.saldoCuenta!.toStringAsFixed(2)} MXN'
         : 'Sincronizando...';
+    final mostrarSaldoActual =
+        widget.saldoOculto != null ? !widget.saldoOculto! : _mostrarSaldo;
 
     return Container(
       decoration: BoxDecoration(
@@ -251,7 +257,13 @@ class _BbvaClientCardState extends State<BbvaClientCard> {
                       ),
                       const SizedBox(width: 8),
                       InkWell(
-                        onTap: () => setState(() => _mostrarSaldo = !_mostrarSaldo),
+                        onTap: () {
+                          if (widget.onAlternarSaldoOculto != null) {
+                            widget.onAlternarSaldoOculto!();
+                          } else {
+                            setState(() => _mostrarSaldo = !_mostrarSaldo);
+                          }
+                        },
                         borderRadius: BorderRadius.circular(10),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -259,7 +271,7 @@ class _BbvaClientCardState extends State<BbvaClientCard> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _mostrarSaldo
+                                mostrarSaldoActual
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
                                 size: 15,
@@ -267,7 +279,7 @@ class _BbvaClientCardState extends State<BbvaClientCard> {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                _mostrarSaldo ? 'Ocultar saldo' : 'Mostrar saldo',
+                                mostrarSaldoActual ? 'Ocultar saldo' : 'Mostrar saldo',
                                 style: const TextStyle(fontSize: 11, color: Colors.white),
                               ),
                             ],
@@ -278,7 +290,7 @@ class _BbvaClientCardState extends State<BbvaClientCard> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _mostrarSaldo ? saldoTexto : '\$ •••••• MXN',
+                    mostrarSaldoActual ? saldoTexto : '\$ •••••• MXN',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
