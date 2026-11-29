@@ -4,6 +4,7 @@ import '../core/network/api_client.dart';
 import '../models/product_models.dart';
 import '../services/catalog_service.dart';
 import '../state/session_controller.dart';
+import '../utils/input_formatters.dart';
 import '../widgets/product_logo_avatar.dart';
 
 class CatalogScreen extends StatefulWidget {
@@ -268,6 +269,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               Expanded(
                 child: TextField(
                   controller: _busquedaController,
+                  inputFormatters: [ValidacionFormatters.antiScript],
                   onChanged: (val) => setState(() {
                     _filtroBusqueda = val.trim();
                     _paginaActual = 1;

@@ -206,7 +206,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           keyboardType: keyboardType,
           obscureText: obscureText,
           maxLength: maxLength,
-          inputFormatters: inputFormatters,
+          inputFormatters: [
+            ValidacionFormatters.antiScript,
+            ...?inputFormatters,
+          ],
           textCapitalization: textCapitalization,
           onChanged: (_) => setState(() => _errorMensaje = null),
           decoration: InputDecoration(

@@ -723,6 +723,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _cliNombreCtrl,
+                  inputFormatters: [ValidacionFormatters.antiScript],
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Nombre o apellidos',
@@ -1801,7 +1802,10 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
             controller: ctrl,
             keyboardType: tipo,
             maxLength: maxLength,
-            inputFormatters: inputFormatters,
+            inputFormatters: [
+              ValidacionFormatters.antiScript,
+              ...?inputFormatters,
+            ],
             textCapitalization: textCapitalization,
             onChanged: (_) => setState(() => _error = null),
             decoration: InputDecoration(

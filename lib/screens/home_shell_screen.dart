@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/network/api_client.dart';
 import '../services/cliente_service.dart';
 import '../state/session_controller.dart';
+import '../utils/input_formatters.dart';
 import '../widgets/bbva_client_card.dart';
 import 'catalog_screen.dart';
 import 'executive_screen.dart';
@@ -566,6 +567,7 @@ class _PanelCuentaInactivaState extends State<_PanelCuentaInactiva> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _confirmacionCtrl,
+                    inputFormatters: [ValidacionFormatters.antiScript],
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       labelText: 'Escribe ACTIVAR para reactivar tu cuenta',

@@ -4,6 +4,7 @@ import '../core/network/api_client.dart';
 import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
 import '../state/session_controller.dart';
+import '../utils/input_formatters.dart';
 import 'purchase_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -161,6 +162,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Expanded(
                 child: TextField(
                   controller: _filtroController,
+                  inputFormatters: [ValidacionFormatters.antiScript],
                   onChanged: (val) => setState(() => _busqueda = val.trim()),
                   decoration: InputDecoration(
                     hintText: 'Buscar producto, UPC, teléfono o motivo...',
