@@ -13,6 +13,7 @@ import 'package:decimo_cuatri/screens/register_screen.dart';
 import 'package:decimo_cuatri/services/auth_service.dart';
 import 'package:decimo_cuatri/state/session_controller.dart';
 import 'package:decimo_cuatri/theme/app_theme.dart';
+import 'package:decimo_cuatri/utils/input_formatters.dart';
 import 'package:decimo_cuatri/widgets/product_logo_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -263,18 +264,67 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final cuentaFinder = find.widgetWithText(TextField, 'Cuenta bancaria de cargo');
+      final cuentaWidget = tester.widget<TextField>(cuentaFinder);
+      expect(cuentaWidget.readOnly, isTrue);
+      expect(find.text('Cuenta vinculada a tu sesión (solo lectura)'), findsOneWidget);
+
+      await tester.enterText(cuentaFinder, '1234');
+      await tester.pump();
+      expect(cuentaWidget.controller?.text, '9941467045485002');
+
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Cuenta bancaria de cargo'),
-        '994146',
+        find.widgetWithText(TextFormField, 'Importe de la operación (MXN)'),
+        '5000',
       );
       await tester.pump();
-      expect(find.textContaining('Faltan 10 dígitos para completar 16 dígitos'), findsOneWidget);
+      expect(find.textContaining('Importe fijo requerido: \$50.00 MXN'), findsOneWidget);
 
       final btnOtp = find.text('Generar OTP');
       await tester.ensureVisible(btnOtp);
       await tester.tap(btnOtp);
       await tester.pumpAndSettle();
       expect(totalPeticiones, 0);
+    },
+  );
+
+  testWidgets(
+    'Bloquea scripts maliciosos silenciosamente dejando los campos vacíos y permite datos válidos',
+    (tester) async {
+      final mockHttp = MockClient((request) async => http.Response('{}', 404));
+      final controller = _crearController('CLIENTE', mockHttp);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: LoginScreen(sessionController: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final correoFinder = find.widgetWithText(TextFormField, 'Correo electrónico');
+      final passFinder = find.widgetWithText(TextFormField, 'Contraseña');
+
+      await tester.enterText(correoFinder, '<script>alert(1)</script>');
+      await tester.pump();
+      expect(tester.widget<TextFormField>(correoFinder).controller?.text, '');
+
+      await tester.enterText(correoFinder, '<img src=x onerror=alert(1)>');
+      await tester.pump();
+      expect(tester.widget<TextFormField>(correoFinder).controller?.text, '');
+
+      await tester.enterText(passFinder, "'; DROP TABLE usuarios; --");
+      await tester.pump();
+      expect(tester.widget<TextFormField>(passFinder).controller?.text, '');
+
+      await tester.enterText(correoFinder, 'ana.lopez@correo.com');
+      await tester.enterText(passFinder, 'Segura2026!');
+      await tester.pump();
+      expect(tester.widget<TextFormField>(correoFinder).controller?.text, 'ana.lopez@correo.com');
+      expect(tester.widget<TextFormField>(passFinder).controller?.text, 'Segura2026!');
+
+      expect(AntiScriptInputFormatter.contieneScriptMalicioso('javascript:alert(1)'), isTrue);
+      expect(AntiScriptInputFormatter.contieneScriptMalicioso('Ana María López'), isFalse);
     },
   );
 

@@ -414,6 +414,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 14),
                   TextField(
+                    inputFormatters: [ValidacionFormatters.antiScript],
                     decoration: const InputDecoration(
                       labelText: 'Escribe BAJA para confirmar',
                       hintText: 'BAJA',
@@ -501,7 +502,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           keyboardType: keyboardType,
           obscureText: obscureText,
           maxLength: maxLength,
-          inputFormatters: inputFormatters,
+          inputFormatters: [
+            ValidacionFormatters.antiScript,
+            ...?inputFormatters,
+          ],
           textCapitalization: textCapitalization,
           onChanged: (_) => setState(() {
             if (clave != null) {

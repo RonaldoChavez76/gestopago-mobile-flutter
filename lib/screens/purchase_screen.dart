@@ -481,18 +481,18 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 label: 'Cuenta bancaria de cargo',
                 icon: Icons.credit_card_rounded,
                 keyboardType: TextInputType.number,
+                readOnly: true,
                 maxLength: 16,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
                 ],
-                onChanged: (_) => setState(() => _errorFormulario = null),
                 validator: (val) => ClienteValidacion.validarCuenta16(val ?? ''),
               ),
               FieldLiveStatusText(
                 valor: _cuentaController.text,
                 error: errorCuentaVivo,
                 ayudaPendiente: '16 dígitos numéricos de la cuenta de cargo',
-                ayudaValido: 'Cuenta de 16 dígitos válida',
+                ayudaValido: 'Cuenta vinculada a tu sesión (solo lectura)',
               ),
               const SizedBox(height: 16),
               LayoutBuilder(
