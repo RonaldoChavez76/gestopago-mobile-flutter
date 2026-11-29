@@ -79,6 +79,29 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   Future<void> _generarCodigo2FA() async {
     if (_solicitandoOtp || _procesando || _operacionEnCurso) return;
 
+    final montoStr = _montoController.text.trim();
+    final montoParsed = double.tryParse(montoStr);
+    final precioFijo = widget.producto.precio > 0 && widget.producto.esRecarga;
+    final saldoActual = widget.sessionController.sesionActual?.saldoCuenta;
+
+    if (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(montoStr) ||
+        montoParsed == null ||
+        montoParsed <= 0 ||
+        (precioFijo && (montoParsed - widget.producto.precio).abs() > 0.01)) {
+      setState(
+        () => _errorFormulario = 'Ingresa un importe válido antes de solicitar el código OTP.',
+      );
+      return;
+    }
+
+    if (saldoActual != null && montoParsed > saldoActual) {
+      setState(
+        () => _errorFormulario =
+            'No cuentas con saldo suficiente (\$${saldoActual.toStringAsFixed(2)} MXN disponibles) para realizar esta compra.',
+      );
+      return;
+    }
+
     final cuenta = _cuentaController.text.trim();
     if (cuenta.isEmpty) {
       setState(() => _errorFormulario = 'Ingresa primero el número de cuenta bancaria.');
@@ -270,6 +293,8 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
 
     final montoStr = _montoController.text.trim();
     final montoParsed = double.tryParse(montoStr);
+    final saldoInsuficiente =
+        saldoActual != null && montoParsed != null && montoParsed > saldoActual;
     final errorMontoVivo = montoStr.isEmpty
         ? 'Requerido'
         : (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(montoStr) ||
@@ -278,7 +303,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
             ? 'Debe ser mayor a \$0.00 con hasta 2 decimales.'
             : (precioFijo && (montoParsed - widget.producto.precio).abs() > 0.01)
                 ? 'Importe fijo requerido: \$${widget.producto.precio.toStringAsFixed(2)} MXN.'
-                : (saldoActual != null && montoParsed > saldoActual)
+                : saldoInsuficiente
                     ? 'Supera tu saldo disponible (\$${saldoActual.toStringAsFixed(2)} MXN).'
                     : null;
 
@@ -359,7 +384,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          'Saldo disponible: \$${saldoActual.toStringAsFixed(2)} MXN',
+                          widget.sessionController.saldoOculto
+                              ? 'Saldo disponible: \$ •••••• MXN'
+                              : 'Saldo disponible: \$${saldoActual.toStringAsFixed(2)} MXN',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -531,6 +558,25 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 ayudaPendiente: 'solicita o escribe los 6 dígitos del código OTP',
                 ayudaValido: 'Código OTP de 6 dígitos listo',
               ),
+              if (saldoInsuficiente) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.error_outline_rounded, size: 15, color: Colors.red.shade700),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Saldo insuficiente para esta compra; no es posible solicitar el código OTP.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.red.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (_otpGeneradoServidor != null && _otpGeneradoServidor!.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Row(

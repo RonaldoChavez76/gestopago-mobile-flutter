@@ -360,9 +360,15 @@ void main() {
 
       expect(putActualizarCount, 0);
       expect(
-        find.textContaining('No realizaste modificaciones respecto a tus datos actuales'),
+        find.text('No realizaste ningún cambio en tus datos actuales.'),
         findsOneWidget,
       );
+      expect(find.textContaining('petición innecesaria'), findsNothing);
+      final dropdownSexo = tester.widget<DropdownButtonFormField<String>>(
+        find.byType(DropdownButtonFormField<String>),
+      );
+      expect(dropdownSexo, isNotNull);
+      expect(find.text('OTRO'), findsNothing);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -397,6 +403,81 @@ void main() {
       expect(postUsuarioCount, 1);
       expect(
         find.textContaining('El expediente del usuario #22 ya está cargado en pantalla'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Sincroniza ocultar saldo entre tarjeta y compra y bloquea Generar OTP si no hay saldo suficiente',
+    (tester) async {
+      var llamadasHttp = 0;
+      final mockHttp = MockClient((request) async {
+        llamadasHttp++;
+        return http.Response('{}', 404);
+      });
+
+      final storage = SecureSessionStorage();
+      storage.guardarSesion(
+        UserSession.fromJson({
+          'accessToken': 'jwt-movil-saldo-0',
+          'tokenType': 'Bearer',
+          'expiresIn': 900,
+          'plataforma': 'MOVIL',
+          'rol': 'CLIENTE',
+          'usuarioId': 15,
+          'clienteId': 7,
+          'nombreCliente': 'Ana María López García',
+          'correo': 'ana.lopez@correo.com',
+          'numeroCuenta': '9941467045485002',
+          'saldoCuenta': 0.0,
+        }),
+      );
+      final apiClient = ApiClient(sessionStorage: storage, httpClient: mockHttp);
+      final controller = SessionController(
+        storage: storage,
+        authService: AuthService(apiClient: apiClient),
+        apiClient: apiClient,
+      );
+
+      final producto = CatalogProduct.fromJson({
+        'idProducto': 582,
+        'idServicio': 133,
+        'producto': 'Recarga Telcel \$50',
+        'servicio': 'Telcel',
+        'tipoFront': '1',
+        'precio': 50.0,
+        'active': true,
+      });
+
+      controller.alternarSaldoOculto();
+      expect(controller.saldoOculto, isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: PurchaseScreen(
+            producto: producto,
+            sessionController: controller,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Saldo disponible: \$ •••••• MXN'), findsOneWidget);
+      expect(
+        find.text('Saldo insuficiente para esta compra; no es posible solicitar el código OTP.'),
+        findsOneWidget,
+      );
+
+      final btnOtp = find.text('Generar OTP');
+      await tester.ensureVisible(btnOtp);
+      await tester.tap(btnOtp);
+      await tester.pumpAndSettle();
+
+      expect(llamadasHttp, 0);
+      expect(
+        find.text('No cuentas con saldo suficiente (\$0.00 MXN disponibles) para realizar esta compra.'),
         findsOneWidget,
       );
     },

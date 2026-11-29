@@ -348,6 +348,8 @@ class _PanelResumenSesion extends StatelessWidget {
                 esEjecutivo: sesion.esEjecutivo,
                 cuentaActiva: sesion.cuentaActiva,
                 clienteId: sesion.clienteId,
+                saldoOculto: sessionController.saldoOculto,
+                onAlternarSaldoOculto: sessionController.alternarSaldoOculto,
               ),
               const SizedBox(height: 20),
               Card(

@@ -216,7 +216,7 @@ class FormValidationSummaryBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Estado del formulario ($totalPendientes $sufijo): Completa o corrige los datos indicados; no se enviará ninguna petición al servidor hasta que sean válidos.',
+                'Estado del formulario ($totalPendientes $sufijo): Completa o corrige los datos indicados para continuar.',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -244,7 +244,7 @@ class FormValidationSummaryBanner extends StatelessWidget {
             SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Datos válidos. Modifica al menos un campo si deseas guardar cambios en el servidor.',
+                'Tus datos están completos. Modifica algún campo si deseas guardar cambios.',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

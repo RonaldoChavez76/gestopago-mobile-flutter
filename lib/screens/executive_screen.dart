@@ -1599,7 +1599,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
   late final TextEditingController _apellidoPaternoCtrl;
   late final TextEditingController _apellidoMaternoCtrl;
   late final TextEditingController _fechaNacCtrl;
-  late final TextEditingController _sexoCtrl;
+  String _sexoSeleccionado = 'MASCULINO';
   late final TextEditingController _nacionalidadCtrl;
   late final TextEditingController _estadoCivilCtrl;
   late final TextEditingController _correoCtrl;
@@ -1631,7 +1631,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
     _apellidoPaternoCtrl = TextEditingController(text: c.apellidoPaterno);
     _apellidoMaternoCtrl = TextEditingController(text: c.apellidoMaterno);
     _fechaNacCtrl = TextEditingController(text: c.fechaNacimiento);
-    _sexoCtrl = TextEditingController(text: c.sexo);
+    _sexoSeleccionado = c.sexo.trim().toUpperCase() == 'FEMENINO' ? 'FEMENINO' : 'MASCULINO';
     _nacionalidadCtrl = TextEditingController(text: c.nacionalidad);
     _estadoCivilCtrl = TextEditingController(text: c.estadoCivil);
     _correoCtrl = TextEditingController(text: c.correo);
@@ -1657,7 +1657,6 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
     _apellidoPaternoCtrl.dispose();
     _apellidoMaternoCtrl.dispose();
     _fechaNacCtrl.dispose();
-    _sexoCtrl.dispose();
     _nacionalidadCtrl.dispose();
     _estadoCivilCtrl.dispose();
     _correoCtrl.dispose();
@@ -1687,7 +1686,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
       fechaNacimiento: _fechaNacCtrl.text,
       curp: widget.cliente.curp,
       rfc: widget.cliente.rfc,
-      sexo: _sexoCtrl.text,
+      sexo: _sexoSeleccionado,
       nacionalidad: _nacionalidadCtrl.text,
       estadoCivil: _estadoCivilCtrl.text,
       correo: _correoCtrl.text,
@@ -1724,10 +1723,32 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
       return;
     }
 
-    if (!ClienteValidacion.tieneCambiosPerfil(perfilEditado, widget.cliente)) {
+    final sexoOrig = widget.cliente.sexo.trim().toUpperCase() == 'FEMENINO' ? 'FEMENINO' : 'MASCULINO';
+    final clienteBaseNormalizado = ClientePerfil(
+      id: widget.cliente.id,
+      primerNombre: widget.cliente.primerNombre,
+      segundoNombre: widget.cliente.segundoNombre,
+      apellidoPaterno: widget.cliente.apellidoPaterno,
+      apellidoMaterno: widget.cliente.apellidoMaterno,
+      fechaNacimiento: widget.cliente.fechaNacimiento,
+      curp: widget.cliente.curp,
+      rfc: widget.cliente.rfc,
+      sexo: sexoOrig,
+      nacionalidad: widget.cliente.nacionalidad,
+      estadoCivil: widget.cliente.estadoCivil,
+      correo: widget.cliente.correo,
+      telefonoMovil: widget.cliente.telefonoMovil,
+      telefonoAlternativo: widget.cliente.telefonoAlternativo,
+      ocupacion: widget.cliente.ocupacion,
+      empresa: widget.cliente.empresa,
+      ingresoMensual: widget.cliente.ingresoMensual,
+      activo: widget.cliente.activo,
+      domicilio: widget.cliente.domicilio,
+    );
+
+    if (!ClienteValidacion.tieneCambiosPerfil(perfilEditado, clienteBaseNormalizado)) {
       setState(() {
-        _error =
-            'No realizaste modificaciones en el expediente del cliente; no se envió ninguna petición innecesaria.';
+        _error = 'No realizaste ningún cambio en el expediente del cliente.';
       });
       return;
     }
@@ -1920,14 +1941,39 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                       inputFormatters: [ValidacionFormatters.fechaIso],
                       helperText: 'edad válida de 18 a 120 años',
                     ),
-                    _campo(
-                      _sexoCtrl,
-                      'Sexo *',
-                      clave: 'sexo',
-                      erroresEnVivo: erroresEnVivo,
-                      maxLength: 20,
-                      inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: 'solo letras',
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            initialValue: _sexoSeleccionado,
+                            decoration: const InputDecoration(
+                              labelText: 'Sexo *',
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'MASCULINO', child: Text('MASCULINO')),
+                              DropdownMenuItem(value: 'FEMENINO', child: Text('FEMENINO')),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _sexoSeleccionado = val;
+                                  _error = null;
+                                });
+                              }
+                            },
+                          ),
+                          FieldLiveStatusText(
+                            valor: _sexoSeleccionado,
+                            error: erroresEnVivo['sexo'],
+                            mostrarErrorVacio: _intentoGuardar,
+                            ayudaPendiente: 'selecciona sexo',
+                            ayudaValido: 'Seleccionado',
+                          ),
+                        ],
+                      ),
                     ),
                     _campo(
                       _nacionalidadCtrl,
