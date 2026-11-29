@@ -8,6 +8,7 @@ import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
 import '../state/session_controller.dart';
 import '../widgets/auth_text_field.dart';
+import '../widgets/live_validation_widgets.dart';
 import '../widgets/product_logo_avatar.dart';
 
 class PurchaseScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
 
   bool _procesando = false;
   bool _solicitandoOtp = false;
+  bool _operacionEnCurso = false;
   bool _simularProveedor = true;
   String? _otpGeneradoServidor;
   bool _correoEnviadoOtp = false;
@@ -75,11 +77,21 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   }
 
   Future<void> _generarCodigo2FA() async {
+    if (_solicitandoOtp || _procesando || _operacionEnCurso) return;
+
     final cuenta = _cuentaController.text.trim();
     if (cuenta.isEmpty) {
       setState(() => _errorFormulario = 'Ingresa primero el número de cuenta bancaria.');
       return;
     }
+    if (!ClienteValidacion.cuenta16Regex.hasMatch(cuenta)) {
+      setState(
+        () => _errorFormulario = 'La cuenta bancaria debe tener exactamente 16 dígitos numéricos.',
+      );
+      return;
+    }
+
+    _operacionEnCurso = true;
     setState(() {
       _solicitandoOtp = true;
       _errorFormulario = null;
@@ -110,10 +122,13 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
         _errorFormulario = 'No fue posible generar el código OTP en el servidor.';
         _solicitandoOtp = false;
       });
+    } finally {
+      _operacionEnCurso = false;
     }
   }
 
   Future<void> _solicitarConfirmacionYComprar() async {
+    if (_procesando || _solicitandoOtp || _operacionEnCurso) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _errorFormulario = null);
 
@@ -170,26 +185,31 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       ),
     );
 
-    if (confirmar != true || !mounted) return;
+    if (confirmar != true || !mounted || _operacionEnCurso) return;
 
+    _operacionEnCurso = true;
     setState(() => _procesando = true);
-    final resultado = await _service.procesarCompra(
-      producto: widget.producto,
-      numeroCuenta: cuenta,
-      monto: monto,
-      destino: destino,
-      codigo2FA: _codigo2faController.text.trim(),
-      simular: _simularProveedor,
-    );
+    try {
+      final resultado = await _service.procesarCompra(
+        producto: widget.producto,
+        numeroCuenta: cuenta,
+        monto: monto,
+        destino: destino,
+        codigo2FA: _codigo2faController.text.trim(),
+        simular: _simularProveedor,
+      );
 
-    if (!mounted) return;
-    if (resultado.exitoso && resultado.nuevoSaldoCuenta != null) {
-      widget.sessionController.actualizarSaldoLocal(resultado.nuevoSaldoCuenta);
+      if (!mounted) return;
+      if (resultado.exitoso && resultado.nuevoSaldoCuenta != null) {
+        widget.sessionController.actualizarSaldoLocal(resultado.nuevoSaldoCuenta);
+      }
+      setState(() {
+        _procesando = false;
+        _resultadoOperacion = resultado;
+      });
+    } finally {
+      _operacionEnCurso = false;
     }
-    setState(() {
-      _procesando = false;
-      _resultadoOperacion = resultado;
-    });
   }
 
   @override
@@ -232,6 +252,54 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final saldoActual = widget.sessionController.sesionActual?.saldoCuenta;
     final precioFijo = widget.producto.precio > 0 && widget.producto.esRecarga;
+
+    final destinoTexto = _destinoController.text.trim();
+    final errorDestinoVivo = widget.producto.esRecarga
+        ? (destinoTexto.isEmpty
+            ? 'Requerido'
+            : !RegExp(r'^\d{10}$').hasMatch(destinoTexto)
+                ? 'Faltan ${10 - destinoTexto.length} dígitos para completar 10 dígitos.'
+                : ClienteValidacion.digitosRepetidos10Regex.hasMatch(destinoTexto)
+                    ? 'No se permite repetir el mismo dígito 10 veces.'
+                    : null)
+        : (destinoTexto.isEmpty
+            ? 'Requerido'
+            : !ClienteValidacion.referenciaServicioRegex.hasMatch(destinoTexto)
+                ? 'Usa de 4 a 40 caracteres alfanuméricos o guión sin espacios.'
+                : null);
+
+    final montoStr = _montoController.text.trim();
+    final montoParsed = double.tryParse(montoStr);
+    final errorMontoVivo = montoStr.isEmpty
+        ? 'Requerido'
+        : (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(montoStr) ||
+                montoParsed == null ||
+                montoParsed <= 0)
+            ? 'Debe ser mayor a \$0.00 con hasta 2 decimales.'
+            : (precioFijo && (montoParsed - widget.producto.precio).abs() > 0.01)
+                ? 'Importe fijo requerido: \$${widget.producto.precio.toStringAsFixed(2)} MXN.'
+                : (saldoActual != null && montoParsed > saldoActual)
+                    ? 'Supera tu saldo disponible (\$${saldoActual.toStringAsFixed(2)} MXN).'
+                    : null;
+
+    final cuentaTexto = _cuentaController.text.trim();
+    final errorCuentaVivo = cuentaTexto.isEmpty
+        ? 'Requerido'
+        : !ClienteValidacion.cuenta16Regex.hasMatch(cuentaTexto)
+            ? 'Faltan ${16 - cuentaTexto.length} dígitos para completar 16 dígitos.'
+            : null;
+
+    final otpTexto = _codigo2faController.text.trim();
+    final errorOtpVivo = otpTexto.isEmpty
+        ? 'Requerido'
+        : !RegExp(r'^[0-9]{6}$').hasMatch(otpTexto)
+            ? 'Faltan ${6 - otpTexto.length} dígitos del código OTP.'
+            : null;
+
+    final pendientesCompra = (errorDestinoVivo != null ? 1 : 0) +
+        (errorMontoVivo != null ? 1 : 0) +
+        (errorCuentaVivo != null ? 1 : 0) +
+        (errorOtpVivo != null ? 1 : 0);
 
     return Card(
       elevation: 0,
@@ -320,6 +388,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 inputFormatters: widget.producto.esRecarga
                     ? [FilteringTextInputFormatter.digitsOnly]
                     : [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-]'))],
+                onChanged: (_) => setState(() => _errorFormulario = null),
                 validator: (val) {
                   final text = (val ?? '').trim();
                   if (text.isEmpty) {
@@ -336,6 +405,16 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                   return ClienteValidacion.validarReferenciaServicio(text);
                 },
               ),
+              FieldLiveStatusText(
+                valor: _destinoController.text,
+                error: errorDestinoVivo,
+                ayudaPendiente: widget.producto.esRecarga
+                    ? '10 dígitos numéricos del celular sin espacios'
+                    : '4 a 40 caracteres alfanuméricos de referencia',
+                ayudaValido: widget.producto.esRecarga
+                    ? 'Número de 10 dígitos válido'
+                    : 'Referencia válida',
+              ),
               const SizedBox(height: 16),
               AuthTextField(
                 controller: _montoController,
@@ -345,6 +424,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
+                onChanged: (_) => setState(() => _errorFormulario = null),
                 validator: (val) {
                   final raw = (val ?? '').trim();
                   final parsed = double.tryParse(raw);
@@ -362,6 +442,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                   return null;
                 },
               ),
+              FieldLiveStatusText(
+                valor: _montoController.text,
+                error: errorMontoVivo,
+                ayudaPendiente: 'importe positivo en MXN con hasta 2 decimales',
+                ayudaValido: 'Importe verificado',
+              ),
               const SizedBox(height: 16),
               AuthTextField(
                 controller: _cuentaController,
@@ -372,7 +458,14 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
                 ],
+                onChanged: (_) => setState(() => _errorFormulario = null),
                 validator: (val) => ClienteValidacion.validarCuenta16(val ?? ''),
+              ),
+              FieldLiveStatusText(
+                valor: _cuentaController.text,
+                error: errorCuentaVivo,
+                ayudaPendiente: '16 dígitos numéricos de la cuenta de cargo',
+                ayudaValido: 'Cuenta de 16 dígitos válida',
               ),
               const SizedBox(height: 16),
               LayoutBuilder(
@@ -387,6 +480,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
                     ],
+                    onChanged: (_) => setState(() => _errorFormulario = null),
                     validator: (val) {
                       final text = (val ?? '').trim();
                       if (text.isEmpty) {
@@ -430,6 +524,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                     ],
                   );
                 },
+              ),
+              FieldLiveStatusText(
+                valor: _codigo2faController.text,
+                error: errorOtpVivo,
+                ayudaPendiente: 'solicita o escribe los 6 dígitos del código OTP',
+                ayudaValido: 'Código OTP de 6 dígitos listo',
               ),
               if (_otpGeneradoServidor != null && _otpGeneradoServidor!.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -497,7 +597,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              FormValidationSummaryBanner(
+                totalPendientes: pendientesCompra,
+                textoListo: 'Datos de pago y autorización 2FA completos para confirmar.',
+              ),
+              const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _procesando ? null : _solicitarConfirmacionYComprar,
                 icon: _procesando

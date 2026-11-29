@@ -11,6 +11,8 @@ class AuthTextField extends StatelessWidget {
     this.obscureText = false,
     this.onToggleVisibility,
     this.validator,
+    this.onChanged,
+    this.autovalidateMode,
     this.maxLength,
     this.inputFormatters,
     this.textAlign = TextAlign.start,
@@ -25,6 +27,8 @@ class AuthTextField extends StatelessWidget {
   final bool obscureText;
   final VoidCallback? onToggleVisibility;
   final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
+  final AutovalidateMode? autovalidateMode;
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
   final TextAlign textAlign;
@@ -36,6 +40,8 @@ class AuthTextField extends StatelessWidget {
       keyboardType: keyboardType,
       obscureText: obscureText,
       validator: validator,
+      onChanged: onChanged,
+      autovalidateMode: autovalidateMode,
       maxLength: maxLength,
       inputFormatters: inputFormatters,
       textAlign: textAlign,
@@ -43,6 +49,7 @@ class AuthTextField extends StatelessWidget {
         labelText: label,
         hintText: hintText,
         counterText: '',
+        errorMaxLines: 2,
         prefixIcon: Icon(icon),
         suffixIcon: onToggleVisibility == null
             ? null

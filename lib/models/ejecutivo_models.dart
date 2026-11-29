@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'cliente_models.dart';
 
 class PageResponse<T> {
@@ -179,6 +181,26 @@ class FiltroBusquedaClientes {
   }
 
   String? validar() {
+    final nom = nombre.trim();
+    if (nom.isNotEmpty && nom.length < 2) {
+      return 'El filtro de nombre debe contener al menos 2 letras.';
+    }
+    final curpLimpia = curp.trim();
+    if (curpLimpia.isNotEmpty && !RegExp(r'^[A-Za-z0-9]{3,18}$').hasMatch(curpLimpia)) {
+      return 'El filtro CURP debe tener entre 3 y 18 caracteres alfanuméricos sin espacios.';
+    }
+    final rfcLimpio = rfc.trim();
+    if (rfcLimpio.isNotEmpty && !RegExp(r'^[A-Za-z0-9&Ññ]{3,13}$').hasMatch(rfcLimpio)) {
+      return 'El filtro RFC debe tener entre 3 y 13 caracteres válidos sin espacios.';
+    }
+    final correoLimpio = correo.trim();
+    if (correoLimpio.isNotEmpty && (RegExp(r'\s').hasMatch(correoLimpio) || correoLimpio.length < 3)) {
+      return 'El filtro de correo debe tener al menos 3 caracteres sin espacios.';
+    }
+    final cuentaLimpia = numeroCuenta.trim();
+    if (cuentaLimpia.isNotEmpty && !RegExp(r'^\d{4,16}$').hasMatch(cuentaLimpia)) {
+      return 'El filtro de cuenta debe contener entre 4 y 16 dígitos numéricos.';
+    }
     final idLimpio = clienteId.trim();
     if (idLimpio.isNotEmpty) {
       final parsed = int.tryParse(idLimpio);
@@ -199,6 +221,8 @@ class FiltroBusquedaClientes {
     }
     return null;
   }
+
+  String get claveSerializada => jsonEncode(toRequestJson());
 
   Map<String, dynamic> toRequestJson() {
     final payload = <String, dynamic>{
@@ -272,6 +296,10 @@ class FiltroBusquedaCuentas {
   }
 
   String? validar() {
+    final cuentaLimpia = numeroCuenta.trim();
+    if (cuentaLimpia.isNotEmpty && !RegExp(r'^\d{4,16}$').hasMatch(cuentaLimpia)) {
+      return 'El número de cuenta a buscar debe contener entre 4 y 16 dígitos numéricos.';
+    }
     final idLimpio = clienteId.trim();
     if (idLimpio.isNotEmpty) {
       final parsed = int.tryParse(idLimpio);
@@ -281,6 +309,8 @@ class FiltroBusquedaCuentas {
     }
     return null;
   }
+
+  String get claveSerializada => jsonEncode(toRequestJson());
 
   Map<String, dynamic> toRequestJson() {
     final payload = <String, dynamic>{
