@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/network/api_client.dart';
+import '../models/auth_models.dart';
 import '../models/cliente_models.dart';
 import '../services/cliente_service.dart';
 import '../state/session_controller.dart';
@@ -43,6 +44,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _errorPassword;
   String? _exitoPassword;
 
+  bool _totpHabilitado = false;
+  bool _cargandoTotp = false;
+  TotpConfiguracion? _configTotp;
+  String? _errorTotp;
+  String? _exitoTotp;
+
   final _primerNombreCtrl = TextEditingController();
   final _segundoNombreCtrl = TextEditingController();
   final _apellidoPaternoCtrl = TextEditingController();
@@ -70,6 +77,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _passwordActualCtrl = TextEditingController();
   final _passwordNuevaCtrl = TextEditingController();
   final _confirmarPasswordCtrl = TextEditingController();
+  final _totpCodigoCtrl = TextEditingController();
+  final _totpPasswordDesactivarCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -78,6 +87,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         widget.clienteService ?? ClienteService(apiClient: widget.sessionController.apiClient);
     widget.sessionController.addListener(_onControllerChanged);
     _cargarPerfil();
+    _cargarEstadoTotp();
   }
 
   void _onControllerChanged() {
@@ -113,7 +123,112 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _passwordActualCtrl.dispose();
     _passwordNuevaCtrl.dispose();
     _confirmarPasswordCtrl.dispose();
+    _totpCodigoCtrl.dispose();
+    _totpPasswordDesactivarCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _cargarEstadoTotp() async {
+    try {
+      final estado = await widget.sessionController.authService.consultarEstadoTotp();
+      if (!mounted) return;
+      setState(() => _totpHabilitado = estado.habilitado);
+    } catch (_) {}
+  }
+
+  Future<void> _configurarTotp() async {
+    if (_cargandoTotp) return;
+    setState(() {
+      _cargandoTotp = true;
+      _errorTotp = null;
+      _exitoTotp = null;
+    });
+    try {
+      final config = await widget.sessionController.authService.configurarTotp();
+      if (!mounted) return;
+      _totpCodigoCtrl.clear();
+      setState(() => _configTotp = config);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorTotp = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorTotp = 'No se pudo generar el código QR de Google Authenticator.');
+    } finally {
+      if (mounted) {
+        setState(() => _cargandoTotp = false);
+      }
+    }
+  }
+
+  Future<void> _activarTotp() async {
+    if (_cargandoTotp) return;
+    final codigo = _totpCodigoCtrl.text.trim();
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(codigo)) {
+      setState(() => _errorTotp = 'Ingresa el código de 6 dígitos mostrado en Google Authenticator.');
+      return;
+    }
+    setState(() {
+      _cargandoTotp = true;
+      _errorTotp = null;
+      _exitoTotp = null;
+    });
+    try {
+      final estado = await widget.sessionController.authService.activarTotp(codigo);
+      if (!mounted) return;
+      _totpCodigoCtrl.clear();
+      setState(() {
+        _totpHabilitado = estado.habilitado;
+        _configTotp = null;
+        _exitoTotp =
+            'Google Authenticator activado correctamente. Ya puedes elegirlo al iniciar sesión.';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorTotp = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorTotp = 'El código ingresado no coincide con Google Authenticator.');
+    } finally {
+      if (mounted) {
+        setState(() => _cargandoTotp = false);
+      }
+    }
+  }
+
+  Future<void> _desactivarTotp() async {
+    if (_cargandoTotp) return;
+    final password = _totpPasswordDesactivarCtrl.text;
+    if (password.trim().isEmpty) {
+      setState(() => _errorTotp = 'Ingresa tu contraseña actual para desactivar Google Authenticator.');
+      return;
+    }
+    setState(() {
+      _cargandoTotp = true;
+      _errorTotp = null;
+      _exitoTotp = null;
+    });
+    try {
+      final estado = await widget.sessionController.authService.desactivarTotp(password);
+      if (!mounted) return;
+      _totpPasswordDesactivarCtrl.clear();
+      setState(() {
+        _totpHabilitado = estado.habilitado;
+        _configTotp = null;
+        _exitoTotp =
+            'Google Authenticator desactivado. Seguirá disponible el código OTP por correo.';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorTotp = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorTotp = 'No se pudo desactivar Google Authenticator.');
+    } finally {
+      if (mounted) {
+        setState(() => _cargandoTotp = false);
+      }
+    }
   }
 
   void _aplicarPerfilAControllers(ClientePerfil perfil) {
@@ -1059,6 +1174,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              _construirTarjetaTotp(context),
+              const SizedBox(height: 16),
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -1101,6 +1218,188 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _construirTarjetaTotp(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final qrBytes = _configTotp?.qrBytes;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.phonelink_lock_outlined, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Google Authenticator (2FA)',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                ),
+                Chip(
+                  label: Text(
+                    _totpHabilitado ? 'Activo' : 'No vinculado',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _totpHabilitado ? Colors.green.shade800 : Colors.grey.shade700,
+                    ),
+                  ),
+                  backgroundColor: _totpHabilitado ? Colors.green.shade50 : Colors.grey.shade100,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Usa códigos temporales de 6 dígitos desde tu teléfono además del código OTP por correo.',
+            ),
+            if (_errorTotp != null) ...[
+              const SizedBox(height: 12),
+              _bannerMensaje(_errorTotp!, esError: true),
+            ],
+            if (_exitoTotp != null) ...[
+              const SizedBox(height: 12),
+              _bannerMensaje(_exitoTotp!, esError: false),
+            ],
+            const SizedBox(height: 14),
+            if (_totpHabilitado) ...[
+              _campo(
+                'Contraseña actual para desvincular *',
+                _totpPasswordDesactivarCtrl,
+                obscureText: true,
+                maxLength: 72,
+                inputFormatters: [ValidacionFormatters.sinEspacios],
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade300),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: _cargandoTotp ? null : _desactivarTotp,
+                icon: const Icon(Icons.link_off_rounded),
+                label: Text(
+                  _cargandoTotp ? 'Desactivando...' : 'Desactivar Google Authenticator',
+                ),
+              ),
+            ] else if (_configTotp == null) ...[
+              FilledButton.icon(
+                onPressed: _cargandoTotp ? null : _configurarTotp,
+                icon: const Icon(Icons.qr_code_2_rounded),
+                label: Text(
+                  _cargandoTotp ? 'Generando QR...' : 'Configurar Google Authenticator',
+                ),
+              ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Column(
+                  children: [
+                    if (qrBytes != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.memory(
+                          qrBytes,
+                          width: 180,
+                          height: 180,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Clave manual (Base32):',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      _configTotp!.secretoManual,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _configTotp!.secretoManual));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Clave secreta copiada al portapapeles.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copiar clave'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _campo(
+                'Código de 6 dígitos *',
+                _totpCodigoCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: [ValidacionFormatters.soloDigitos],
+              ),
+              FieldLiveStatusText(
+                valor: _totpCodigoCtrl.text,
+                error: _totpCodigoCtrl.text.trim().isEmpty
+                    ? 'Pendiente de capturar 6 dígitos'
+                    : !RegExp(r'^[0-9]{6}$').hasMatch(_totpCodigoCtrl.text.trim())
+                        ? 'Faltan ${6 - _totpCodigoCtrl.text.trim().length} dígitos'
+                        : null,
+                ayudaPendiente: '6 dígitos generados por Google Authenticator',
+                ayudaValido: 'Código completo para activar',
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _cargandoTotp ? null : _activarTotp,
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: Text(
+                        _cargandoTotp ? 'Verificando...' : 'Confirmar y activar',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton(
+                    onPressed: _cargandoTotp
+                        ? null
+                        : () => setState(() {
+                              _configTotp = null;
+                              _totpCodigoCtrl.clear();
+                            }),
+                    child: const Text('Cancelar'),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ),
       ),
     );
