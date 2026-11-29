@@ -36,6 +36,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _otpController = TextEditingController();
   late Login2faChallenge _currentChallenge;
+  late String _metodoActivo;
   late int _segundosRestantes;
   Timer? _timer;
   bool _envioEnCurso = false;
@@ -45,12 +46,32 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   void initState() {
     super.initState();
     _currentChallenge = widget.challenge;
+    _metodoActivo = _resolverMetodoInicial(_currentChallenge);
     _segundosRestantes = _currentChallenge.expiraEnSegundos;
     _iniciarTemporizador();
   }
 
+  String _resolverMetodoInicial(Login2faChallenge challenge) {
+    final rec = challenge.metodoRecomendado.toUpperCase();
+    if (rec == 'TOTP' || (challenge.totpHabilitado && rec != 'EMAIL')) {
+      return 'TOTP';
+    }
+    return 'EMAIL';
+  }
+
+  bool get _soportaTotp =>
+      _currentChallenge.totpHabilitado ||
+      _currentChallenge.metodosDisponibles.contains('TOTP');
+
+  bool get _correoYaSolicitado =>
+      _currentChallenge.correoEnviado == true ||
+      _currentChallenge.codigoOtp.isNotEmpty;
+
   void _iniciarTemporizador() {
     _timer?.cancel();
+    if (_metodoActivo != 'EMAIL' || !_correoYaSolicitado) {
+      return;
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_segundosRestantes <= 0) {
@@ -61,6 +82,16 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
         });
       }
     });
+  }
+
+  void _cambiarMetodo(String nuevoMetodo) {
+    if (nuevoMetodo == _metodoActivo) return;
+    setState(() {
+      _metodoActivo = nuevoMetodo;
+      _otpController.clear();
+      _errorMensaje = null;
+    });
+    _iniciarTemporizador();
   }
 
   @override
@@ -76,7 +107,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
     return '$min:$seg';
   }
 
-  Future<void> _reenviarCodigo() async {
+  Future<void> _reenviarCodigo({String? metodoPreferido}) async {
     if (_envioEnCurso || widget.sessionController.cargando) return;
     _envioEnCurso = true;
     setState(() => _errorMensaje = null);
@@ -86,10 +117,12 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
         password: widget.password,
         plataforma: widget.plataforma,
         forzarCierreSesion: true,
+        metodoPreferido: metodoPreferido ?? 'EMAIL',
       );
       if (!mounted) return;
       setState(() {
         _currentChallenge = nuevoReto;
+        _metodoActivo = 'EMAIL';
         _segundosRestantes = nuevoReto.expiraEnSegundos;
       });
       _iniciarTemporizador();
@@ -112,7 +145,10 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   }
 
   Future<void> _verificarCodigo() async {
-    if (_envioEnCurso || widget.sessionController.cargando || _segundosRestantes <= 0) {
+    if (_envioEnCurso || widget.sessionController.cargando) {
+      return;
+    }
+    if (_metodoActivo == 'EMAIL' && (!_correoYaSolicitado || _segundosRestantes <= 0)) {
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -126,6 +162,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
         codigo2FA: _otpController.text.trim(),
         plataforma: widget.plataforma,
         forzarCierreSesion: widget.forzarCierreSesion,
+        metodo2FA: _metodoActivo,
       );
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
@@ -182,7 +219,9 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Código de Seguridad (OTP)',
+                          _metodoActivo == 'TOTP'
+                              ? 'Google Authenticator (TOTP)'
+                              : 'Código de Seguridad (OTP)',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
@@ -190,14 +229,97 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Ingresa el código temporal de 6 dígitos validado por el servidor para activar tu sesión única en ${widget.plataforma}.',
+                          _metodoActivo == 'TOTP'
+                              ? 'Ingresa el código temporal de 6 dígitos de tu app Google Authenticator para activar tu sesión única en ${widget.plataforma}.'
+                              : 'Ingresa el código temporal de 6 dígitos validado por el servidor para activar tu sesión única en ${widget.plataforma}.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
                         ),
-                        const SizedBox(height: 20),
-                        if (_currentChallenge.correoEnviado == true) ...[
+                        const SizedBox(height: 18),
+                        if (_soportaTotp) ...[
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment<String>(
+                                value: 'TOTP',
+                                icon: Icon(Icons.phonelink_lock_outlined, size: 18),
+                                label: Text('Authenticator'),
+                              ),
+                              ButtonSegment<String>(
+                                value: 'EMAIL',
+                                icon: Icon(Icons.mail_outline_rounded, size: 18),
+                                label: Text('Correo OTP'),
+                              ),
+                            ],
+                            selected: {_metodoActivo},
+                            onSelectionChanged: (seleccion) {
+                              if (seleccion.isNotEmpty) {
+                                _cambiarMetodo(seleccion.first);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        if (_metodoActivo == 'TOTP') ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: colorScheme.primary.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.phonelink_lock_outlined,
+                                  color: colorScheme.primary,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    'Abre Google Authenticator y escribe el código de 6 dígitos de GestoPago Digital (se renueva cada 30 segundos).',
+                                    style: TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        if (_metodoActivo == 'EMAIL' && !_correoYaSolicitado) ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: colorScheme.outlineVariant),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Si no tienes acceso a Google Authenticator en este momento, envía un código temporal a tu correo registrado.',
+                                  style: TextStyle(fontSize: 13),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton.icon(
+                                  onPressed: cargando
+                                      ? null
+                                      : () => _reenviarCodigo(metodoPreferido: 'EMAIL'),
+                                  icon: const Icon(Icons.mail_outline_rounded),
+                                  label: const Text('Enviar código al correo'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        if (_metodoActivo == 'EMAIL' && _currentChallenge.correoEnviado == true) ...[
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
@@ -227,7 +349,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                           ),
                           const SizedBox(height: 14),
                         ],
-                        if (_currentChallenge.codigoOtp.isNotEmpty)
+                        if (_metodoActivo == 'EMAIL' && _currentChallenge.codigoOtp.isNotEmpty)
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -279,27 +401,29 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                               ],
                             ),
                           ),
-                        const SizedBox(height: 20),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: 18,
-                              color: _segundosRestantes > 60 ? colorScheme.primary : colorScheme.error,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _segundosRestantes > 0
-                                  ? 'Expira en ${_formatearTiempo(_segundosRestantes)}'
-                                  : 'El código ha expirado. Solicita uno nuevo.',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
+                        if (_metodoActivo == 'EMAIL' && _correoYaSolicitado) ...[
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 18,
                                 color: _segundosRestantes > 60 ? colorScheme.primary : colorScheme.error,
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _segundosRestantes > 0
+                                    ? 'Expira en ${_formatearTiempo(_segundosRestantes)}'
+                                    : 'El código ha expirado. Solicita uno nuevo.',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: _segundosRestantes > 60 ? colorScheme.primary : colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         AuthTextField(
                           controller: _otpController,
@@ -325,23 +449,26 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                         ),
                         FieldLiveStatusText(
                           valor: _otpController.text,
-                          error: _segundosRestantes <= 0
+                          error: (_metodoActivo == 'EMAIL' && _correoYaSolicitado && _segundosRestantes <= 0)
                               ? 'El código expiró; solicita uno nuevo.'
                               : _otpController.text.trim().isEmpty
                                   ? 'Requerido'
                                   : !RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim())
                                       ? 'Faltan ${6 - _otpController.text.trim().length} dígitos numéricos.'
                                       : null,
-                          ayudaPendiente: '6 dígitos numéricos del código OTP',
-                          ayudaValido: 'Código OTP de 6 dígitos completo',
+                          ayudaPendiente: _metodoActivo == 'TOTP'
+                              ? '6 dígitos generados en Google Authenticator'
+                              : '6 dígitos numéricos del código OTP',
+                          ayudaValido: 'Código de 6 dígitos completo',
                         ),
                         const SizedBox(height: 12),
                         FormValidationSummaryBanner(
-                          totalPendientes: (_segundosRestantes <= 0 ||
+                          totalPendientes: ((_metodoActivo == 'EMAIL' &&
+                                      (!_correoYaSolicitado || _segundosRestantes <= 0)) ||
                                   !RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim()))
                               ? 1
                               : 0,
-                          textoListo: 'Código OTP listo para verificar en el servidor.',
+                          textoListo: 'Código de 6 dígitos listo para verificar en el servidor.',
                         ),
                         if (_errorMensaje != null) ...[
                           const SizedBox(height: 14),
@@ -367,7 +494,11 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                         ],
                         const SizedBox(height: 24),
                         ElevatedButton.icon(
-                          onPressed: cargando || _segundosRestantes <= 0 ? null : _verificarCodigo,
+                          onPressed: (cargando ||
+                                  (_metodoActivo == 'EMAIL' &&
+                                      (!_correoYaSolicitado || _segundosRestantes <= 0)))
+                              ? null
+                              : _verificarCodigo,
                           icon: cargando
                               ? const SizedBox(
                                   width: 20,
@@ -379,12 +510,14 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                             cargando ? 'Verificando en el servidor...' : 'Confirmar y Acceder',
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextButton.icon(
-                          onPressed: cargando ? null : _reenviarCodigo,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Solicitar un nuevo código OTP'),
-                        ),
+                        if (_metodoActivo == 'EMAIL' && _correoYaSolicitado) ...[
+                          const SizedBox(height: 12),
+                          TextButton.icon(
+                            onPressed: cargando ? null : () => _reenviarCodigo(metodoPreferido: 'EMAIL'),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Solicitar un nuevo código OTP'),
+                          ),
+                        ],
                       ],
                     ),
                   ),

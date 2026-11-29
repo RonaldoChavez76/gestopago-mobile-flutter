@@ -94,6 +94,7 @@ class SessionController extends ChangeNotifier {
     required String password,
     String? plataforma,
     bool forzarCierreSesion = false,
+    String? metodoPreferido,
   }) async {
     _cargando = true;
     _mensajeAlertaSesion = null;
@@ -104,6 +105,7 @@ class SessionController extends ChangeNotifier {
         password: password,
         plataforma: plataforma,
         forzarCierreSesion: forzarCierreSesion,
+        metodoPreferido: metodoPreferido,
       );
     } finally {
       _cargando = false;
@@ -117,6 +119,7 @@ class SessionController extends ChangeNotifier {
     required String codigo2FA,
     String? plataforma,
     bool forzarCierreSesion = false,
+    String? metodo2FA,
   }) async {
     _cargando = true;
     notifyListeners();
@@ -127,6 +130,7 @@ class SessionController extends ChangeNotifier {
         codigo2FA: codigo2FA,
         plataforma: plataforma,
         forzarCierreSesion: forzarCierreSesion,
+        metodo2FA: metodo2FA,
       );
       _storage.guardarSesion(sesion);
       return sesion;

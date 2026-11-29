@@ -12,18 +12,23 @@ class AuthService {
     required String password,
     String? plataforma,
     bool forzarCierreSesion = false,
+    String? metodoPreferido,
   }) async {
     final plat = plataforma ?? ApiConfig.plataformaActual;
     try {
+      final body = <String, dynamic>{
+        'correo': correo.trim(),
+        'password': password,
+        'plataforma': plat,
+        'forzarCierreSesion': forzarCierreSesion,
+      };
+      if (metodoPreferido != null && metodoPreferido.trim().isNotEmpty) {
+        body['metodoPreferido'] = metodoPreferido.trim().toUpperCase();
+      }
       final response = await apiClient.postJson(
         '/auth/login/2fa/solicitar',
         requiereAuth: false,
-        body: {
-          'correo': correo.trim(),
-          'password': password,
-          'plataforma': plat,
-          'forzarCierreSesion': forzarCierreSesion,
-        },
+        body: body,
       );
       final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
       return Login2faChallenge.fromJson(data);
@@ -60,19 +65,24 @@ class AuthService {
     required String codigo2FA,
     String? plataforma,
     bool forzarCierreSesion = false,
+    String? metodo2FA,
   }) async {
     final plat = plataforma ?? ApiConfig.plataformaActual;
     try {
+      final body = <String, dynamic>{
+        'correo': correo.trim(),
+        'password': password,
+        'codigo2FA': codigo2FA.trim(),
+        'plataforma': plat,
+        'forzarCierreSesion': forzarCierreSesion,
+      };
+      if (metodo2FA != null && metodo2FA.trim().isNotEmpty) {
+        body['metodo2FA'] = metodo2FA.trim().toUpperCase();
+      }
       final response = await apiClient.postJson(
         '/auth/login/2fa/verificar',
         requiereAuth: false,
-        body: {
-          'correo': correo.trim(),
-          'password': password,
-          'codigo2FA': codigo2FA.trim(),
-          'plataforma': plat,
-          'forzarCierreSesion': forzarCierreSesion,
-        },
+        body: body,
       );
       final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
       return UserSession.fromJson(data, correoFallback: correo.trim());
@@ -136,5 +146,35 @@ class AuthService {
     try {
       await apiClient.postJson('/auth/logout');
     } catch (_) {}
+  }
+
+  Future<TotpEstado> consultarEstadoTotp() async {
+    final response = await apiClient.getJson('/auth/totp/estado');
+    final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    return TotpEstado.fromJson(data);
+  }
+
+  Future<TotpConfiguracion> configurarTotp() async {
+    final response = await apiClient.postJson('/auth/totp/configurar', body: const {});
+    final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    return TotpConfiguracion.fromJson(data);
+  }
+
+  Future<TotpEstado> activarTotp(String codigo) async {
+    final response = await apiClient.postJson(
+      '/auth/totp/activar',
+      body: {'codigo': codigo.trim()},
+    );
+    final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    return TotpEstado.fromJson(data);
+  }
+
+  Future<TotpEstado> desactivarTotp(String password) async {
+    final response = await apiClient.postJson(
+      '/auth/totp/desactivar',
+      body: {'password': password},
+    );
+    final data = response['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    return TotpEstado.fromJson(data);
   }
 }
