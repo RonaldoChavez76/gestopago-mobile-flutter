@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 enum BackendEnvironment {
-  renderCloud('Render Cloud (Producción)', 'https://apphasanigestopagos.onrender.com'),
-  localHost('Servidor Local (Puerto 8080)', 'http://localhost:8080'),
-  androidEmulator('Emulador Android (10.0.2.2:8080)', 'http://10.0.2.2:8080');
+  renderCloud('Render Cloud (Producción)', 'https://apphasanigestopagos.onrender.com');
 
   const BackendEnvironment(this.etiqueta, this.baseUrl);
   final String etiqueta;
