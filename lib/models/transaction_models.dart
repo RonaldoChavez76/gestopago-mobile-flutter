@@ -30,6 +30,7 @@ class PurchaseTransactionResult {
     this.numeroCuenta,
     this.nuevoSaldoCuenta,
     this.fechaRegistro,
+    this.ticketEnviadoPorCorreo = false,
   });
 
   final String upc;
@@ -55,6 +56,7 @@ class PurchaseTransactionResult {
   final String? numeroCuenta;
   final double? nuevoSaldoCuenta;
   final String? fechaRegistro;
+  final bool ticketEnviadoPorCorreo;
 
   String get fechaMostrar {
     if (fecha != null && fecha!.trim().isNotEmpty) return fecha!;
@@ -227,6 +229,7 @@ class PurchaseTransactionResult {
           (json['nuevoSaldoCuenta'] as num?)?.toDouble() ??
           (json['saldoCliente'] as num?)?.toDouble(),
       fechaRegistro: json['fechaRegistro']?.toString(),
+      ticketEnviadoPorCorreo: json['ticketEnviadoPorCorreo'] == true,
     );
   }
 }

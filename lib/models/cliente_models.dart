@@ -316,10 +316,10 @@ class ClienteValidacion {
     if (limpio.isEmpty) {
       return obligatorio ? 'El $etiqueta es obligatorio.' : null;
     }
-    if (limpio.length < 3 || limpio.length > 50) {
+    if (limpio.length < 2 || limpio.length > 50) {
       return obligatorio
-          ? 'El $etiqueta debe tener entre 3 y 50 caracteres.'
-          : 'El $etiqueta debe tener entre 3 y 50 caracteres si decides llenarlo.';
+          ? 'El $etiqueta debe tener entre 2 y 50 caracteres.'
+          : 'El $etiqueta debe tener entre 2 y 50 caracteres si decides llenarlo.';
     }
     if (!soloLetrasRegex.hasMatch(limpio)) {
       return 'El $etiqueta solo debe contener letras y espacios simples.';

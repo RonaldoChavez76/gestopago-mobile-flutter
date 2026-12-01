@@ -40,6 +40,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   late int _segundosRestantes;
   Timer? _timer;
   bool _envioEnCurso = false;
+  bool _otpEnfocado = false;
   String? _errorMensaje;
 
   @override
@@ -425,27 +426,31 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                           ),
                         ],
                         const SizedBox(height: 20),
-                        AuthTextField(
-                          controller: _otpController,
-                          label: 'Código de 6 dígitos',
-                          hintText: 'Ej. 482910',
-                          icon: Icons.pin_outlined,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          onChanged: (_) => setState(() => _errorMensaje = null),
-                          validator: (value) {
-                            final text = (value ?? '').trim();
-                            if (text.isEmpty) {
-                              return 'Ingresa el código OTP de 6 dígitos.';
-                            }
-                            if (!RegExp(r'^[0-9]{6}$').hasMatch(text)) {
-                              return 'El código debe contener exactamente 6 dígitos numéricos.';
-                            }
-                            return null;
-                          },
+                        Focus(
+                          skipTraversal: true,
+                          onFocusChange: (focused) => setState(() => _otpEnfocado = focused),
+                          child: AuthTextField(
+                            controller: _otpController,
+                            label: 'Código de 6 dígitos',
+                            hintText: 'Ej. 482910',
+                            icon: Icons.pin_outlined,
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            onChanged: (_) => setState(() => _errorMensaje = null),
+                            validator: (value) {
+                              final text = (value ?? '').trim();
+                              if (text.isEmpty) {
+                                return 'Ingresa el código OTP de 6 dígitos.';
+                              }
+                              if (!RegExp(r'^[0-9]{6}$').hasMatch(text)) {
+                                return 'El código debe contener exactamente 6 dígitos numéricos.';
+                              }
+                              return null;
+                            },
+                          ),
                         ),
                         FieldLiveStatusText(
                           valor: _otpController.text,
@@ -456,6 +461,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                                   : !RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim())
                                       ? 'Faltan ${6 - _otpController.text.trim().length} dígitos numéricos.'
                                       : null,
+                          activo: _otpEnfocado,
                           ayudaPendiente: _metodoActivo == 'TOTP'
                               ? '6 dígitos generados en Google Authenticator'
                               : '6 dígitos numéricos del código OTP',

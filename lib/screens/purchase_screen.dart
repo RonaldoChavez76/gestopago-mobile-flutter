@@ -45,6 +45,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   String? _otpGeneradoServidor;
   bool _correoEnviadoOtp = false;
   String? _correoDestinoOtp;
+  String? _campoActivo;
   String? _errorFormulario;
   PurchaseTransactionResult? _resultadoOperacion;
 
@@ -399,42 +400,55 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              AuthTextField(
-                controller: _destinoController,
-                label: widget.producto.esRecarga
-                    ? 'Número telefónico (10 dígitos)'
-                    : 'Referencia de pago del servicio',
-                hintText: widget.producto.esRecarga ? '5512345678' : 'Referencia sin espacios',
-                icon: widget.producto.esRecarga
-                    ? Icons.phone_iphone_rounded
-                    : Icons.qr_code_rounded,
-                keyboardType: widget.producto.esRecarga
-                    ? TextInputType.phone
-                    : TextInputType.text,
-                maxLength: widget.producto.esRecarga ? 10 : 40,
-                inputFormatters: widget.producto.esRecarga
-                    ? [FilteringTextInputFormatter.digitsOnly]
-                    : [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-]'))],
-                onChanged: (_) => setState(() => _errorFormulario = null),
-                validator: (val) {
-                  final text = (val ?? '').trim();
-                  if (text.isEmpty) {
-                    return widget.producto.esRecarga
-                        ? 'Ingresa el número telefónico de 10 dígitos.'
-                        : 'Ingresa la referencia del servicio.';
-                  }
-                  if (widget.producto.esRecarga) {
-                    if (ClienteValidacion.validarTelefono10(text) != null) {
-                      return 'El teléfono debe tener exactamente 10 dígitos numéricos.';
+              Focus(
+                skipTraversal: true,
+                onFocusChange: (focused) {
+                  setState(() {
+                    if (focused) {
+                      _campoActivo = 'destino';
+                    } else if (_campoActivo == 'destino') {
+                      _campoActivo = null;
                     }
-                    return null;
-                  }
-                  return ClienteValidacion.validarReferenciaServicio(text);
+                  });
                 },
+                child: AuthTextField(
+                  controller: _destinoController,
+                  label: widget.producto.esRecarga
+                      ? 'Número telefónico (10 dígitos)'
+                      : 'Referencia de pago del servicio',
+                  hintText: widget.producto.esRecarga ? '5512345678' : 'Referencia sin espacios',
+                  icon: widget.producto.esRecarga
+                      ? Icons.phone_iphone_rounded
+                      : Icons.qr_code_rounded,
+                  keyboardType: widget.producto.esRecarga
+                      ? TextInputType.phone
+                      : TextInputType.text,
+                  maxLength: widget.producto.esRecarga ? 10 : 40,
+                  inputFormatters: widget.producto.esRecarga
+                      ? [FilteringTextInputFormatter.digitsOnly]
+                      : [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-]'))],
+                  onChanged: (_) => setState(() => _errorFormulario = null),
+                  validator: (val) {
+                    final text = (val ?? '').trim();
+                    if (text.isEmpty) {
+                      return widget.producto.esRecarga
+                          ? 'Ingresa el número telefónico de 10 dígitos.'
+                          : 'Ingresa la referencia del servicio.';
+                    }
+                    if (widget.producto.esRecarga) {
+                      if (ClienteValidacion.validarTelefono10(text) != null) {
+                        return 'El teléfono debe tener exactamente 10 dígitos numéricos.';
+                      }
+                      return null;
+                    }
+                    return ClienteValidacion.validarReferenciaServicio(text);
+                  },
+                ),
               ),
               FieldLiveStatusText(
                 valor: _destinoController.text,
                 error: errorDestinoVivo,
+                activo: _campoActivo == 'destino',
                 ayudaPendiente: widget.producto.esRecarga
                     ? '10 dígitos numéricos del celular sin espacios'
                     : '4 a 40 caracteres alfanuméricos de referencia',
@@ -443,81 +457,119 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                     : 'Referencia válida',
               ),
               const SizedBox(height: 16),
-              AuthTextField(
-                controller: _montoController,
-                label: 'Importe de la operación (MXN)',
-                icon: Icons.attach_money_rounded,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                ],
-                onChanged: (_) => setState(() => _errorFormulario = null),
-                validator: (val) {
-                  final raw = (val ?? '').trim();
-                  final parsed = double.tryParse(raw);
-                  if (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(raw) ||
-                      parsed == null ||
-                      parsed <= 0) {
-                    return 'Ingresa un monto válido mayor a \$0.00.';
-                  }
-                  if (precioFijo && (parsed - widget.producto.precio).abs() > 0.01) {
-                    return 'El monto para este paquete es fijo de \$${widget.producto.precio.toStringAsFixed(2)}.';
-                  }
-                  if (saldoActual != null && parsed > saldoActual) {
-                    return 'Saldo insuficiente en la cuenta (\$${saldoActual.toStringAsFixed(2)} disponibles).';
-                  }
-                  return null;
+              Focus(
+                skipTraversal: true,
+                onFocusChange: (focused) {
+                  setState(() {
+                    if (focused) {
+                      _campoActivo = 'monto';
+                    } else if (_campoActivo == 'monto') {
+                      _campoActivo = null;
+                    }
+                  });
                 },
+                child: AuthTextField(
+                  controller: _montoController,
+                  label: 'Importe de la operación (MXN)',
+                  icon: Icons.attach_money_rounded,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
+                  onChanged: (_) => setState(() => _errorFormulario = null),
+                  validator: (val) {
+                    final raw = (val ?? '').trim();
+                    final parsed = double.tryParse(raw);
+                    if (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(raw) ||
+                        parsed == null ||
+                        parsed <= 0) {
+                      return 'Ingresa un monto válido mayor a \$0.00.';
+                    }
+                    if (precioFijo && (parsed - widget.producto.precio).abs() > 0.01) {
+                      return 'El monto para este paquete es fijo de \$${widget.producto.precio.toStringAsFixed(2)}.';
+                    }
+                    if (saldoActual != null && parsed > saldoActual) {
+                      return 'Saldo insuficiente en la cuenta (\$${saldoActual.toStringAsFixed(2)} disponibles).';
+                    }
+                    return null;
+                  },
+                ),
               ),
               FieldLiveStatusText(
                 valor: _montoController.text,
                 error: errorMontoVivo,
+                activo: _campoActivo == 'monto',
                 ayudaPendiente: 'importe positivo en MXN con hasta 2 decimales',
                 ayudaValido: 'Importe verificado',
               ),
               const SizedBox(height: 16),
-              AuthTextField(
-                controller: _cuentaController,
-                label: 'Cuenta bancaria de cargo',
-                icon: Icons.credit_card_rounded,
-                keyboardType: TextInputType.number,
-                readOnly: true,
-                maxLength: 16,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                validator: (val) => ClienteValidacion.validarCuenta16(val ?? ''),
+              Focus(
+                skipTraversal: true,
+                onFocusChange: (focused) {
+                  setState(() {
+                    if (focused) {
+                      _campoActivo = 'cuenta';
+                    } else if (_campoActivo == 'cuenta') {
+                      _campoActivo = null;
+                    }
+                  });
+                },
+                child: AuthTextField(
+                  controller: _cuentaController,
+                  label: 'Cuenta bancaria de cargo',
+                  icon: Icons.credit_card_rounded,
+                  keyboardType: TextInputType.number,
+                  readOnly: true,
+                  maxLength: 16,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  validator: (val) => ClienteValidacion.validarCuenta16(val ?? ''),
+                ),
               ),
               FieldLiveStatusText(
                 valor: _cuentaController.text,
                 error: errorCuentaVivo,
+                activo: _campoActivo == 'cuenta',
                 ayudaPendiente: '16 dígitos numéricos de la cuenta de cargo',
                 ayudaValido: 'Cuenta vinculada a tu sesión (solo lectura)',
               ),
               const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, otpConstraints) {
-                  final campoOtp = AuthTextField(
-                    controller: _codigo2faController,
-                    label: 'Código 2FA OTP (6 dígitos) *',
-                    hintText: 'Ingresa el código de 6 dígitos',
-                    icon: Icons.security_rounded,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
-                    onChanged: (_) => setState(() => _errorFormulario = null),
-                    validator: (val) {
-                      final text = (val ?? '').trim();
-                      if (text.isEmpty) {
-                        return 'Solicita e ingresa el código 2FA de 6 dígitos.';
-                      }
-                      if (!RegExp(r'^[0-9]{6}$').hasMatch(text)) {
-                        return 'El código 2FA debe tener exactamente 6 dígitos numéricos.';
-                      }
-                      return null;
+                  final campoOtp = Focus(
+                    skipTraversal: true,
+                    onFocusChange: (focused) {
+                      setState(() {
+                        if (focused) {
+                          _campoActivo = 'otp';
+                        } else if (_campoActivo == 'otp') {
+                          _campoActivo = null;
+                        }
+                      });
                     },
+                    child: AuthTextField(
+                      controller: _codigo2faController,
+                      label: 'Código 2FA OTP (6 dígitos) *',
+                      hintText: 'Ingresa el código de 6 dígitos',
+                      icon: Icons.security_rounded,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      onChanged: (_) => setState(() => _errorFormulario = null),
+                      validator: (val) {
+                        final text = (val ?? '').trim();
+                        if (text.isEmpty) {
+                          return 'Solicita e ingresa el código 2FA de 6 dígitos.';
+                        }
+                        if (!RegExp(r'^[0-9]{6}$').hasMatch(text)) {
+                          return 'El código 2FA debe tener exactamente 6 dígitos numéricos.';
+                        }
+                        return null;
+                      },
+                    ),
                   );
                   final botonOtp = FilledButton.tonalIcon(
                     onPressed: _solicitandoOtp ? null : _generarCodigo2FA,
@@ -555,6 +607,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
               FieldLiveStatusText(
                 valor: _codigo2faController.text,
                 error: errorOtpVivo,
+                activo: _campoActivo == 'otp',
                 ayudaPendiente: 'solicita o escribe los 6 dígitos del código OTP',
                 ayudaValido: 'Código OTP de 6 dígitos listo',
               ),
@@ -719,6 +772,26 @@ class PurchaseResultReceiptCard extends StatelessWidget {
                 resultado.mensaje,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+            if (resultado.exitoso && resultado.ticketEnviadoPorCorreo) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.green.shade200),
+                ),
+                child: Text(
+                  'Ticket enviado a tu correo electrónico.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.green.shade800,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 20),

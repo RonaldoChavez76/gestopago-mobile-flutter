@@ -188,7 +188,7 @@ void main() {
   );
 
   testWidgets(
-    'Muestra validaciones en vivo en 360px y bloquea peticiones en blanco en Login, Registro y OTP',
+    'Muestra validaciones en vivo solo en el campo activo en 360px, conserva errores y bloquea envíos',
     (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
@@ -215,13 +215,31 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         find.textContaining('Falta: ingresa tu correo electrónico sin espacios'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Falta: ingresa tu contraseña de acceso'),
+        findsNothing,
+      );
+
+      final correoField = find.widgetWithText(TextFormField, 'Correo electrónico');
+      await tester.tap(correoField);
+      await tester.pump();
+      expect(
+        find.textContaining('Falta: ingresa tu correo electrónico sin espacios'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('Falta: ingresa tu contraseña de acceso sin espacios'),
-        findsOneWidget,
+        find.textContaining('Falta: ingresa tu contraseña de acceso'),
+        findsNothing,
       );
 
+      await tester.enterText(correoField, 'mal');
+      await tester.tap(find.widgetWithText(TextFormField, 'Contraseña'));
+      await tester.pump();
+      expect(find.textContaining('Formato de correo inválido'), findsOneWidget);
+
+      await tester.enterText(correoField, '');
       final btnLogin = find.text('Iniciar Sesión con 2FA');
       await tester.ensureVisible(btnLogin);
       await tester.tap(btnLogin);
@@ -239,8 +257,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Requisitos de contraseña en tiempo real:'), findsOneWidget);
-      expect(find.text('Entre 8 y 12 caracteres'), findsOneWidget);
+      expect(find.text('Paso 1 de 4'), findsOneWidget);
+      expect(find.textContaining('Falta:'), findsNothing);
+
+      final nombreReg = find.widgetWithText(TextField, 'Primer nombre *');
+      await tester.tap(nombreReg);
+      await tester.pump();
+      expect(find.textContaining('Falta: 2 a 50 letras (sin números)'), findsOneWidget);
+
+      await tester.enterText(nombreReg, 'A');
+      await tester.tap(find.widgetWithText(TextField, 'Apellido paterno *'));
+      await tester.pump();
+      expect(find.textContaining('entre 2 y 50 caracteres'), findsOneWidget);
 
       final controllerCliente = _crearController('CLIENTE', mockHttp);
       final prod = CatalogProduct.fromJson({
@@ -267,6 +295,8 @@ void main() {
       final cuentaFinder = find.widgetWithText(TextField, 'Cuenta bancaria de cargo');
       final cuentaWidget = tester.widget<TextField>(cuentaFinder);
       expect(cuentaWidget.readOnly, isTrue);
+      await tester.tap(cuentaFinder);
+      await tester.pump();
       expect(find.text('Cuenta vinculada a tu sesión (solo lectura)'), findsOneWidget);
 
       await tester.enterText(cuentaFinder, '1234');
