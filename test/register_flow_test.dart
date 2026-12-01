@@ -15,6 +15,28 @@ void main() {
     Map<String, dynamic>? payloadEnviado;
 
     final mockHttp = MockClient((request) async {
+      if (request.url.path.endsWith('/catalogos/correo-disponible') && request.method == 'GET') {
+        final correoQuery = request.url.queryParameters['correo'] ?? '';
+        final ocupado = correoQuery == 'ocupado@correo.com';
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'success': true,
+              'message': ocupado
+                  ? 'Este correo electrónico ya está registrado en GestoPago.'
+                  : 'Correo electrónico disponible.',
+              'data': {
+                'correo': correoQuery,
+                'disponible': !ocupado,
+                'mensaje': ocupado
+                    ? 'Este correo electrónico ya está registrado en GestoPago.'
+                    : 'Correo electrónico disponible.',
+              },
+            }),
+          ),
+          200,
+        );
+      }
       if (request.url.path.endsWith('/catalogos/codigo-postal/37600') && request.method == 'GET') {
         return http.Response.bytes(
           utf8.encode(
@@ -109,7 +131,14 @@ void main() {
     await avanzar();
 
     expect(find.text('Paso 3 de 4'), findsOneWidget);
+    await escribir('Correo electrónico *', 'ocupado@correo.com');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Este correo electrónico ya está registrado en GestoPago.'), findsOneWidget);
+
     await escribir('Correo electrónico *', 'carlos.registro@correo.com');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     await escribir('Teléfono móvil (10 dígitos) *', '5512345678');
 
     final dropdownOcupacion = find.byType(DropdownButtonFormField<String>).first;
