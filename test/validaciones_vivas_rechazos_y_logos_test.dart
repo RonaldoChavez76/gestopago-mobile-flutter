@@ -303,12 +303,13 @@ void main() {
       await tester.pump();
       expect(cuentaWidget.controller?.text, '9941467045485002');
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Importe de la operación (MXN)'),
-        '5000',
-      );
+      final montoFinder = find.widgetWithText(TextField, 'Importe de la operación (MXN)');
+      final montoWidget = tester.widget<TextField>(montoFinder);
+      expect(montoWidget.readOnly, isTrue);
+      expect(montoWidget.controller?.text, '50.00');
+      await tester.enterText(montoFinder, '5000');
       await tester.pump();
-      expect(find.textContaining('Importe fijo requerido: \$50.00 MXN'), findsOneWidget);
+      expect(montoWidget.controller?.text, '50.00');
 
       final btnOtp = find.text('Generar OTP');
       await tester.ensureVisible(btnOtp);

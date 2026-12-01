@@ -51,6 +51,7 @@ class _FakeTransactionService extends TransactionService {
       'numAutorizacion': '18596434',
       'monto': monto,
       'telefono': destino,
+      'legend': 'Conserve su comprobante de pago para cualquier aclaración.',
       'numeroCuenta': numeroCuenta,
       'nuevoSaldoCuenta': 4980.0,
       'fecha': '09/Nov/2026 19:25:00',
@@ -115,6 +116,10 @@ void main() {
       ),
     );
 
+    final campoTelefono = find.widgetWithText(TextFormField, 'Número telefónico (10 dígitos)');
+    await tester.enterText(campoTelefono, '5512345678');
+    await tester.pump();
+
     final btnContinuar = find.text('Continuar a Confirmación');
     await tester.ensureVisible(btnContinuar);
     await tester.pumpAndSettle();
@@ -142,6 +147,8 @@ void main() {
 
     expect(find.text('¡Compra Exitosa!'), findsOneWidget);
     expect(find.text('18596434'), findsOneWidget);
+    expect(find.text('Leyenda'), findsOneWidget);
+    expect(find.text('Conserve su comprobante de pago para cualquier aclaración.'), findsOneWidget);
   });
 }
 

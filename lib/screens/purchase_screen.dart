@@ -59,12 +59,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     _cuentaController = TextEditingController(
       text: sesion?.numeroCuenta ?? '4229215075268914',
     );
-    _destinoController = TextEditingController(
-      text: widget.producto.esRecarga ? '5512345678' : '9876543210',
-    );
-    final precioInicial = widget.producto.precio > 0 ? widget.producto.precio : 50.0;
+    _destinoController = TextEditingController();
     _montoController = TextEditingController(
-      text: precioInicial.toStringAsFixed(2),
+      text: widget.producto.precio > 0 ? widget.producto.precio.toStringAsFixed(2) : '',
     );
   }
 
@@ -82,7 +79,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
 
     final montoStr = _montoController.text.trim();
     final montoParsed = double.tryParse(montoStr);
-    final precioFijo = widget.producto.precio > 0 && widget.producto.esRecarga;
+    final precioFijo = widget.producto.precio > 0;
     final saldoActual = widget.sessionController.sesionActual?.saldoCuenta;
 
     if (!RegExp(r'^[0-9]+(?:\.[0-9]{1,2})?$').hasMatch(montoStr) ||
@@ -99,6 +96,20 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       setState(
         () => _errorFormulario =
             'No cuentas con saldo suficiente (\$${saldoActual.toStringAsFixed(2)} MXN disponibles) para realizar esta compra.',
+      );
+      return;
+    }
+
+    final destino = _destinoController.text.trim();
+    final destinoInvalido = widget.producto.esRecarga
+        ? (!RegExp(r'^\d{10}$').hasMatch(destino) ||
+            ClienteValidacion.digitosRepetidos10Regex.hasMatch(destino))
+        : !ClienteValidacion.referenciaServicioRegex.hasMatch(destino);
+    if (destinoInvalido) {
+      setState(
+        () => _errorFormulario = widget.producto.esRecarga
+            ? 'Ingresa un número telefónico válido de 10 dígitos antes de solicitar el código OTP.'
+            : 'Ingresa la referencia del servicio antes de solicitar el código OTP.',
       );
       return;
     }
@@ -275,7 +286,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   Widget _construirFormularioCompra(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final saldoActual = widget.sessionController.sesionActual?.saldoCuenta;
-    final precioFijo = widget.producto.precio > 0 && widget.producto.esRecarga;
+    final precioFijo = widget.producto.precio > 0;
 
     final destinoTexto = _destinoController.text.trim();
     final errorDestinoVivo = widget.producto.esRecarga
@@ -400,6 +411,18 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 ),
               ),
               const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  widget.producto.esRecarga
+                      ? 'Ingresa el número celular de 10 dígitos al que se aplicará la recarga.'
+                      : 'Ingresa el número de contrato, cuenta o referencia impreso en tu recibo.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
               Focus(
                 skipTraversal: true,
                 onFocusChange: (focused) {
@@ -416,7 +439,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                   label: widget.producto.esRecarga
                       ? 'Número telefónico (10 dígitos)'
                       : 'Referencia de pago del servicio',
-                  hintText: widget.producto.esRecarga ? '5512345678' : 'Referencia sin espacios',
+                  hintText: widget.producto.esRecarga
+                      ? 'Ej. 5512345678'
+                      : 'Ej. número de contrato o recibo',
                   icon: widget.producto.esRecarga
                       ? Icons.phone_iphone_rounded
                       : Icons.qr_code_rounded,
@@ -471,6 +496,8 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 child: AuthTextField(
                   controller: _montoController,
                   label: 'Importe de la operación (MXN)',
+                  hintText: precioFijo ? null : 'Ej. 150.00',
+                  readOnly: precioFijo,
                   icon: Icons.attach_money_rounded,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
@@ -500,7 +527,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
                 error: errorMontoVivo,
                 activo: _campoActivo == 'monto',
                 ayudaPendiente: 'importe positivo en MXN con hasta 2 decimales',
-                ayudaValido: 'Importe verificado',
+                ayudaValido: precioFijo ? 'Importe fijo del paquete' : 'Importe verificado',
               ),
               const SizedBox(height: 16),
               Focus(
@@ -876,6 +903,30 @@ class PurchaseResultReceiptCard extends StatelessWidget {
                           icon: const Icon(Icons.copy_rounded, size: 18),
                         ),
                       ],
+                    ),
+                  ],
+                  if (resultado.legend != null && resultado.legend!.trim().isNotEmpty) ...[
+                    const Divider(height: 18),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Leyenda',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            resultado.legend!.trim(),
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ],

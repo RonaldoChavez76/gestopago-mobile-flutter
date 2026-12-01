@@ -163,6 +163,12 @@ void main() {
       ),
     );
 
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Número telefónico (10 dígitos)'),
+      '5512345678',
+    );
+    await tester.pump();
+
     final btnOtp = find.text('Generar OTP');
     await tester.ensureVisible(btnOtp);
     await tester.tap(btnOtp);

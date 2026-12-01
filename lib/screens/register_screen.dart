@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -100,6 +102,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _avisoCp;
   List<String> _coloniasCp = const [];
   String _ultimoCpConsultado = '';
+  bool _verificandoCorreo = false;
+  String? _errorCorreoDuplicado;
+  String _ultimoCorreoVerificado = '';
+  Timer? _debounceCorreo;
+  int _correoReqSeq = 0;
 
   final _primerNombreCtrl = TextEditingController();
   final _segundoNombreCtrl = TextEditingController();
@@ -159,6 +166,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
+    _debounceCorreo?.cancel();
     _primerNombreCtrl.dispose();
     _segundoNombreCtrl.dispose();
     _apellidoPaternoCtrl.dispose();
@@ -287,7 +295,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return filtrados;
   }
 
-  void _avanzarPaso(Map<String, String> erroresEnVivo) {
+  Future<void> _avanzarPaso(Map<String, String> erroresEnVivo) async {
     final erroresPaso = _erroresDelPaso(_pasoActual, erroresEnVivo);
     if (erroresPaso.isNotEmpty) {
       setState(() {
@@ -297,10 +305,63 @@ class _RegisterScreenState extends State<RegisterScreen> {
       });
       return;
     }
+    if (_pasoActual == 3) {
+      final correoLimpio = _correoCtrl.text.trim();
+      if (_ultimoCorreoVerificado != correoLimpio.toLowerCase()) {
+        setState(() => _verificandoCorreo = true);
+        final res = await _catalogoService.verificarCorreoDisponible(correoLimpio);
+        if (!mounted) return;
+        _ultimoCorreoVerificado = correoLimpio.toLowerCase();
+        setState(() {
+          _verificandoCorreo = false;
+          _errorCorreoDuplicado = res.disponible
+              ? null
+              : (res.mensaje.isNotEmpty
+                  ? res.mensaje
+                  : 'Este correo electrónico ya está registrado en GestoPago.');
+        });
+        if (!res.disponible) {
+          setState(() {
+            _intentoPorPaso[3] = true;
+            _errorMensaje = _errorCorreoDuplicado;
+          });
+          return;
+        }
+      }
+    }
     setState(() {
       _errorMensaje = null;
       _campoActivo = null;
       if (_pasoActual < 4) _pasoActual += 1;
+    });
+  }
+
+  void _manejarCambioCorreo(String valor, Map<String, String> erroresBase) {
+    _debounceCorreo?.cancel();
+    _ultimoCorreoVerificado = '';
+    setState(() {
+      _errorCorreoDuplicado = null;
+      _errorMensaje = null;
+    });
+    final limpio = valor.trim();
+    if (limpio.isEmpty || ClienteValidacion.validarCorreo(limpio) != null) {
+      setState(() => _verificandoCorreo = false);
+      return;
+    }
+    final seq = ++_correoReqSeq;
+    setState(() => _verificandoCorreo = true);
+    _debounceCorreo = Timer(const Duration(milliseconds: 350), () async {
+      final res = await _catalogoService.verificarCorreoDisponible(limpio);
+      if (!mounted || seq != _correoReqSeq) return;
+      _ultimoCorreoVerificado = limpio.toLowerCase();
+      setState(() {
+        _verificandoCorreo = false;
+        _errorCorreoDuplicado = res.disponible
+            ? null
+            : (res.mensaje.isNotEmpty
+                ? res.mensaje
+                : 'Este correo electrónico ya está registrado en GestoPago.');
+      });
     });
   }
 
@@ -608,6 +669,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordCtrl.text,
       confirmarPassword: _confirmarPasswordCtrl.text,
     );
+    if (!erroresEnVivo.containsKey('correo') && _errorCorreoDuplicado != null) {
+      erroresEnVivo['correo'] = _errorCorreoDuplicado!;
+    }
     final erroresPasoActual = _erroresDelPaso(_pasoActual, erroresEnVivo);
     final intentoPasoActual = _intentoPorPaso[_pasoActual] ?? false;
 
@@ -1193,15 +1257,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             const SizedBox(height: 14),
                             ResponsiveFormGrid(
                               children: [
-                                _campo(
-                                  'Correo electrónico *',
-                                  _correoCtrl,
-                                  clave: 'correo',
-                                  erroresEnVivo: erroresEnVivo,
-                                  maxLength: 100,
-                                  keyboardType: TextInputType.emailAddress,
-                                  inputFormatters: [ValidacionFormatters.sinEspacios],
-                                  helperText: 'correo válido sin espacios (6-100)',
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _campo(
+                                      'Correo electrónico *',
+                                      _correoCtrl,
+                                      clave: 'correo',
+                                      erroresEnVivo: erroresEnVivo,
+                                      maxLength: 100,
+                                      keyboardType: TextInputType.emailAddress,
+                                      inputFormatters: [ValidacionFormatters.sinEspacios],
+                                      helperText: 'correo válido sin espacios (6-100)',
+                                      onFieldChanged: (val) => _manejarCambioCorreo(val, erroresEnVivo),
+                                    ),
+                                    if (_verificandoCorreo)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4, left: 4),
+                                        child: Text(
+                                          'Verificando disponibilidad del correo...',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: colorScheme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 _campo(
                                   'Teléfono móvil (10 dígitos) *',
@@ -1438,7 +1521,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 const SizedBox.shrink(),
                               if (_pasoActual < 4)
                                 ElevatedButton.icon(
-                                  onPressed: () => _avanzarPaso(erroresEnVivo),
+                                  onPressed: _verificandoCorreo ? null : () => _avanzarPaso(erroresEnVivo),
                                   icon: const Icon(Icons.arrow_forward_rounded),
                                   label: const Text('Siguiente'),
                                 )

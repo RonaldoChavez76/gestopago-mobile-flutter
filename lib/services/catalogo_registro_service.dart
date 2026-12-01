@@ -243,4 +243,25 @@ class CatalogoRegistroService {
       colonias: const [],
     );
   }
+
+  Future<({bool disponible, String mensaje})> verificarCorreoDisponible(String correo) async {
+    final limpio = correo.trim();
+    if (limpio.isEmpty) {
+      return (disponible: true, mensaje: '');
+    }
+    try {
+      final resp = await apiClient.getJson(
+        '/catalogos/correo-disponible',
+        queryParameters: {'correo': limpio},
+        requiereAuth: false,
+      );
+      final raw = resp['data'];
+      if (raw is Map<String, dynamic>) {
+        final disponible = raw['disponible'] != false;
+        final mensaje = (raw['mensaje'] ?? '').toString().trim();
+        return (disponible: disponible, mensaje: mensaje);
+      }
+    } catch (_) {}
+    return (disponible: true, mensaje: '');
+  }
 }
