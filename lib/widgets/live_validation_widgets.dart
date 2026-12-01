@@ -8,6 +8,7 @@ class FieldLiveStatusText extends StatelessWidget {
     this.requerido = true,
     this.ayudaValido = 'Válido',
     this.mostrarErrorVacio = false,
+    this.activo = false,
     super.key,
   });
 
@@ -17,11 +18,22 @@ class FieldLiveStatusText extends StatelessWidget {
   final String ayudaPendiente;
   final String ayudaValido;
   final bool mostrarErrorVacio;
+  final bool activo;
 
   @override
   Widget build(BuildContext context) {
     final limpio = valor.trim();
     final estaVacio = limpio.isEmpty;
+
+    if (!activo) {
+      if (estaVacio) {
+        if (!(requerido && mostrarErrorVacio && error != null)) {
+          return const SizedBox.shrink();
+        }
+      } else if (error == null) {
+        return const SizedBox.shrink();
+      }
+    }
 
     late final IconData icono;
     late final Color color;
@@ -79,23 +91,24 @@ class PasswordLiveChecklistCard extends StatelessWidget {
     required this.password,
     this.confirmarPassword,
     this.passwordActualParaComparar,
+    this.visible = true,
     super.key,
   });
 
   final String password;
   final String? confirmarPassword;
   final String? passwordActualParaComparar;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
+    if (!visible) {
+      return const SizedBox.shrink();
+    }
     final reglas = <_ReglaPassword>[
       _ReglaPassword(
         etiqueta: 'Entre 8 y 12 caracteres',
         cumple: password.length >= 8 && password.length <= 12,
-      ),
-      _ReglaPassword(
-        etiqueta: 'Sin espacios en blanco',
-        cumple: password.isNotEmpty && !RegExp(r'\s').hasMatch(password),
       ),
       _ReglaPassword(
         etiqueta: 'Al menos una mayúscula (A-Z)',

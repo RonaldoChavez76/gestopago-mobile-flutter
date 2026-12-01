@@ -5,6 +5,7 @@ import '../core/config/api_config.dart';
 import '../core/network/api_client.dart';
 import '../models/auth_models.dart';
 import '../models/cliente_models.dart';
+import '../services/catalogo_registro_service.dart';
 import '../services/cliente_service.dart';
 import '../state/session_controller.dart';
 import '../widgets/auth_text_field.dart';
@@ -35,6 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _ownsController = false;
   bool _isPasswordObscured = true;
   bool _envioEnCurso = false;
+  String? _campoActivo;
   String? _errorMensaje;
   RegistroClienteResultado? _registroReciente;
 
@@ -72,6 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
       MaterialPageRoute(
         builder: (_) => RegisterScreen(
           clienteService: ClienteService(apiClient: _controller.apiClient),
+          catalogoService: CatalogoRegistroService(apiClient: _controller.apiClient),
         ),
       ),
     );
@@ -299,59 +302,85 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    AuthTextField(
-                      controller: _correoController,
-                      label: 'Correo electrónico',
-                      hintText: 'correo@ejemplo.com',
-                      icon: Icons.email_outlined,
-                      keyboardType: TextInputType.emailAddress,
-                      maxLength: 100,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                      ],
-                      onChanged: (_) => setState(() => _errorMensaje = null),
-                      validator: (value) {
-                        final text = (value ?? '').trim();
-                        if (text.isEmpty) {
-                          return 'Ingresa tu correo electrónico.';
-                        }
-                        return ClienteValidacion.validarCorreo(text);
+                    Focus(
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        setState(() {
+                          if (focused) {
+                            _campoActivo = 'correo';
+                          } else if (_campoActivo == 'correo') {
+                            _campoActivo = null;
+                          }
+                        });
                       },
+                      child: AuthTextField(
+                        controller: _correoController,
+                        label: 'Correo electrónico',
+                        hintText: 'correo@ejemplo.com',
+                        icon: Icons.email_outlined,
+                        keyboardType: TextInputType.emailAddress,
+                        maxLength: 100,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                        ],
+                        onChanged: (_) => setState(() => _errorMensaje = null),
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) {
+                            return 'Ingresa tu correo electrónico.';
+                          }
+                          return ClienteValidacion.validarCorreo(text);
+                        },
+                      ),
                     ),
                     FieldLiveStatusText(
                       valor: _correoController.text,
                       error: errorCorreoVivo,
+                      activo: _campoActivo == 'correo',
                       ayudaPendiente: 'ingresa tu correo electrónico sin espacios',
                       ayudaValido: 'Correo con formato válido',
                     ),
                     const SizedBox(height: 16),
-                    AuthTextField(
-                      controller: _passwordController,
-                      label: 'Contraseña',
-                      icon: Icons.lock_outline,
-                      obscureText: _isPasswordObscured,
-                      maxLength: 72,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                      ],
-                      onChanged: (_) => setState(() => _errorMensaje = null),
-                      onToggleVisibility: () {
-                        setState(() => _isPasswordObscured = !_isPasswordObscured);
+                    Focus(
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        setState(() {
+                          if (focused) {
+                            _campoActivo = 'password';
+                          } else if (_campoActivo == 'password') {
+                            _campoActivo = null;
+                          }
+                        });
                       },
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Ingresa tu contraseña.';
-                        }
-                        if (RegExp(r'\s').hasMatch(value)) {
-                          return 'La contraseña no debe contener espacios en blanco.';
-                        }
-                        return null;
-                      },
+                      child: AuthTextField(
+                        controller: _passwordController,
+                        label: 'Contraseña',
+                        icon: Icons.lock_outline,
+                        obscureText: _isPasswordObscured,
+                        maxLength: 72,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                        ],
+                        onChanged: (_) => setState(() => _errorMensaje = null),
+                        onToggleVisibility: () {
+                          setState(() => _isPasswordObscured = !_isPasswordObscured);
+                        },
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Ingresa tu contraseña.';
+                          }
+                          if (RegExp(r'\s').hasMatch(value)) {
+                            return 'La contraseña no debe contener espacios en blanco.';
+                          }
+                          return null;
+                        },
+                      ),
                     ),
                     FieldLiveStatusText(
                       valor: _passwordController.text,
                       error: errorPasswordVivo,
-                      ayudaPendiente: 'ingresa tu contraseña de acceso sin espacios',
+                      activo: _campoActivo == 'password',
+                      ayudaPendiente: 'ingresa tu contraseña de acceso',
                       ayudaValido: 'Contraseña capturada',
                     ),
                     const SizedBox(height: 14),
@@ -423,90 +452,50 @@ class _ConfiguracionPlataformaBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: Column(
-        children: [
-          ValueListenableBuilder<String>(
-            valueListenable: ApiConfig.plataformaActivaNotifier,
-            builder: (context, plataforma, _) {
-              return Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
+      child: ValueListenableBuilder<String>(
+        valueListenable: ApiConfig.plataformaActivaNotifier,
+        builder: (context, plataforma, _) {
+          return Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        plataforma == 'WEB'
-                            ? Icons.computer_rounded
-                            : Icons.smartphone_rounded,
-                        size: 18,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Plataforma:',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                  Icon(
+                    Icons.smartphone_rounded,
+                    size: 18,
+                    color: colorScheme.primary,
                   ),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'MOVIL', label: Text('MÓVIL')),
-                      ButtonSegment(value: 'WEB', label: Text('WEB')),
-                    ],
-                    selected: {plataforma},
-                    onSelectionChanged: (selection) {
-                      ApiConfig.plataformaActivaNotifier.value = selection.first;
-                    },
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
+                  const SizedBox(width: 6),
+                  const Flexible(
+                    child: Text(
+                      'Plataforma activa',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
-              );
-            },
-          ),
-          const Divider(height: 14),
-          ValueListenableBuilder<BackendEnvironment>(
-            valueListenable: ApiConfig.environmentNotifier,
-            builder: (context, env, _) {
-              return Row(
-                children: [
-                  Icon(Icons.cloud_done_outlined, size: 18, color: colorScheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<BackendEnvironment>(
-                        isExpanded: true,
-                        isDense: true,
-                        value: env,
-                        items: BackendEnvironment.values
-                            .map(
-                              (item) => DropdownMenuItem(
-                                value: item,
-                                child: Text(
-                                  item.etiqueta,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (nuevo) {
-                          if (nuevo != null) {
-                            ApiConfig.environmentNotifier.value = nuevo;
-                          }
-                        },
-                      ),
-                    ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Plataforma: $plataforma',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onPrimaryContainer,
                   ),
-                ],
-              );
-            },
-          ),
-        ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

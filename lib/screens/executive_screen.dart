@@ -40,6 +40,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
   late final TransactionService _transactionService;
 
   _SeccionEjecutivo _seccion = _SeccionEjecutivo.clientes;
+  String? _campoActivo;
   String? _avisoGlobal;
   String? _errorGlobal;
 
@@ -1193,19 +1194,32 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _usrIdCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'ID de usuario *',
-                    hintText: 'Ej. 2',
+                Focus(
+                  skipTraversal: true,
+                  onFocusChange: (focused) {
+                    setState(() {
+                      if (focused) {
+                        _campoActivo = 'usrId';
+                      } else if (_campoActivo == 'usrId') {
+                        _campoActivo = null;
+                      }
+                    });
+                  },
+                  child: TextField(
+                    controller: _usrIdCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'ID de usuario *',
+                      hintText: 'Ej. 2',
+                    ),
                   ),
                 ),
                 FieldLiveStatusText(
                   valor: usrTxt,
                   error: errorUsrVivo,
+                  activo: _campoActivo == 'usrId',
                   ayudaPendiente: 'ingresa un ID numérico positivo de usuario',
                   ayudaValido: 'ID de usuario válido',
                 ),
@@ -1267,28 +1281,45 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _audClienteIdCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'ID de cliente a auditar'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _audCuentaCtrl,
-                  maxLength: 16,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Número de cuenta (opcional)',
-                    counterText: '',
+                Focus(
+                  skipTraversal: true,
+                  onFocusChange: (focused) {
+                    setState(() {
+                      if (focused) {
+                        _campoActivo = 'aud';
+                      } else if (_campoActivo == 'aud') {
+                        _campoActivo = null;
+                      }
+                    });
+                  },
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _audClienteIdCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(labelText: 'ID de cliente a auditar'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _audCuentaCtrl,
+                        maxLength: 16,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Número de cuenta (opcional)',
+                          counterText: '',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 FieldLiveStatusText(
                   valor: audValorCombinado,
                   error: errorAudVivo,
+                  activo: _campoActivo == 'aud',
                   ayudaPendiente: 'captura un ID de cliente o número de cuenta (4 a 16 dígitos)',
                   ayudaValido: 'Criterio de auditoría válido',
                 ),
@@ -1303,20 +1334,33 @@ class _ExecutiveScreenState extends State<ExecutiveScreen> {
                 const SizedBox(height: 16),
                 const Divider(),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _audUpcCtrl,
-                  maxLength: 64,
-                  inputFormatters: [ValidacionFormatters.sinEspacios],
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Folio UPC directo',
-                    hintText: 'Ej. 7501234567890',
-                    counterText: '',
+                Focus(
+                  skipTraversal: true,
+                  onFocusChange: (focused) {
+                    setState(() {
+                      if (focused) {
+                        _campoActivo = 'upc';
+                      } else if (_campoActivo == 'upc') {
+                        _campoActivo = null;
+                      }
+                    });
+                  },
+                  child: TextField(
+                    controller: _audUpcCtrl,
+                    maxLength: 64,
+                    inputFormatters: [ValidacionFormatters.sinEspacios],
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Folio UPC directo',
+                      hintText: 'Ej. 7501234567890',
+                      counterText: '',
+                    ),
                   ),
                 ),
                 FieldLiveStatusText(
                   valor: upcTxt,
                   error: errorUpcVivo,
+                  activo: _campoActivo == 'upc',
                   ayudaPendiente: 'ingresa un folio UPC sin espacios (3 a 64 caracteres)',
                   ayudaValido: 'Folio UPC con formato válido',
                 ),
@@ -1621,6 +1665,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
   bool _guardando = false;
   bool _guardandoLock = false;
   bool _intentoGuardar = false;
+  String? _campoActivo;
   String? _error;
 
   @override
@@ -1798,19 +1843,31 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
-            controller: ctrl,
-            keyboardType: tipo,
-            maxLength: maxLength,
-            inputFormatters: [
-              ValidacionFormatters.antiScript,
-              ...?inputFormatters,
-            ],
-            textCapitalization: textCapitalization,
-            onChanged: (_) => setState(() => _error = null),
-            decoration: InputDecoration(
-              labelText: etiqueta,
-              counterText: maxLength != null ? '' : null,
+          Focus(
+            skipTraversal: true,
+            onFocusChange: (focused) {
+              setState(() {
+                if (focused) {
+                  _campoActivo = clave;
+                } else if (_campoActivo == clave) {
+                  _campoActivo = null;
+                }
+              });
+            },
+            child: TextField(
+              controller: ctrl,
+              keyboardType: tipo,
+              maxLength: maxLength,
+              inputFormatters: [
+                ValidacionFormatters.antiScript,
+                ...?inputFormatters,
+              ],
+              textCapitalization: textCapitalization,
+              onChanged: (_) => setState(() => _error = null),
+              decoration: InputDecoration(
+                labelText: etiqueta,
+                counterText: maxLength != null ? '' : null,
+              ),
             ),
           ),
           FieldLiveStatusText(
@@ -1818,6 +1875,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
             error: erroresEnVivo[clave],
             requerido: requerido,
             mostrarErrorVacio: _intentoGuardar,
+            activo: _campoActivo == clave,
             ayudaPendiente: helperText ?? 'dato requerido',
             ayudaValido: 'Válido',
           ),
@@ -1871,7 +1929,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: '3 a 50 letras (solo letras)',
+                      helperText: '2 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _segundoNombreCtrl,
@@ -1882,7 +1940,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: '3 a 50 letras si aplica',
+                      helperText: '2 a 50 letras si aplica',
                     ),
                     _campo(
                       _apellidoPaternoCtrl,
@@ -1892,7 +1950,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: '3 a 50 letras (solo letras)',
+                      helperText: '2 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _apellidoMaternoCtrl,
@@ -1902,7 +1960,7 @@ class _ExecutiveClientEditScreenState extends State<_ExecutiveClientEditScreen> 
                       maxLength: 50,
                       textCapitalization: TextCapitalization.words,
                       inputFormatters: [ValidacionFormatters.soloLetras],
-                      helperText: '3 a 50 letras (solo letras)',
+                      helperText: '2 a 50 letras (solo letras)',
                     ),
                     _campo(
                       _correoCtrl,

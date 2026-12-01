@@ -218,10 +218,10 @@ void main() {
   test('ClienteValidacion aplica longitudes mínimas, sin espacios, edad 18-120 y pago', () {
     const perfilValidoCorto = ClientePerfil(
       id: 1,
-      primerNombre: 'Ana',
-      segundoNombre: 'Luz',
-      apellidoPaterno: 'Gil',
-      apellidoMaterno: 'Paz',
+      primerNombre: 'Li',
+      segundoNombre: 'Yu',
+      apellidoPaterno: 'Fe',
+      apellidoMaterno: 'Ed',
       fechaNacimiento: '1998-05-12',
       curp: 'LISA980512MDFRRL01',
       rfc: 'LISA980512AB1',
@@ -283,12 +283,12 @@ void main() {
 
     expect(ClienteValidacion.validarCamposBase(perfilValidoCompleto), isEmpty);
 
-    const perfilNombresDosLetras = ClientePerfil(
+    const perfilNombresUnaLetra = ClientePerfil(
       id: 1,
-      primerNombre: 'Li',
-      segundoNombre: 'Yu',
-      apellidoPaterno: 'Fe',
-      apellidoMaterno: 'Ed',
+      primerNombre: 'L',
+      segundoNombre: 'Y',
+      apellidoPaterno: 'F',
+      apellidoMaterno: 'E',
       fechaNacimiento: '1998-05-12',
       curp: 'LISA980512MDFRRL01',
       rfc: 'LISA980512AB1',
@@ -315,7 +315,7 @@ void main() {
     );
 
     final erroresNombresCortos = ClienteValidacion.validarCamposRegistro(
-      perfilNombresDosLetras,
+      perfilNombresUnaLetra,
       password: 'ClaveSegura1!',
       confirmarPassword: 'ClaveSegura1!',
     );

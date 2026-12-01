@@ -41,6 +41,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _guardandoPassword = false;
   bool _guardandoPasswordLock = false;
+  String? _campoActivo;
   String? _errorPassword;
   String? _exitoPassword;
 
@@ -603,37 +604,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
     int? maxLength,
     List<TextInputFormatter>? inputFormatters,
     String? clave,
+    String? focoId,
     Map<String, String>? erroresEnVivo,
     bool requerido = true,
     String? helperText,
     TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
+    final nombreFoco = focoId ?? clave;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          obscureText: obscureText,
-          maxLength: maxLength,
-          inputFormatters: [
-            ValidacionFormatters.antiScript,
-            ...?inputFormatters,
-          ],
-          textCapitalization: textCapitalization,
-          onChanged: (_) => setState(() {
-            if (clave != null) {
-              _errorPerfil = null;
-              _exitoPerfil = null;
-            } else {
-              _errorPassword = null;
-              _exitoPassword = null;
-            }
-          }),
-          decoration: InputDecoration(
-            labelText: etiqueta,
-            counterText: '',
+        Focus(
+          skipTraversal: true,
+          onFocusChange: (focused) {
+            if (nombreFoco == null) return;
+            setState(() {
+              if (focused) {
+                _campoActivo = nombreFoco;
+              } else if (_campoActivo == nombreFoco) {
+                _campoActivo = null;
+              }
+            });
+          },
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            obscureText: obscureText,
+            maxLength: maxLength,
+            inputFormatters: [
+              ValidacionFormatters.antiScript,
+              ...?inputFormatters,
+            ],
+            textCapitalization: textCapitalization,
+            onChanged: (_) => setState(() {
+              if (clave != null) {
+                _errorPerfil = null;
+                _exitoPerfil = null;
+              } else {
+                _errorPassword = null;
+                _exitoPassword = null;
+              }
+            }),
+            decoration: InputDecoration(
+              labelText: etiqueta,
+              counterText: '',
+            ),
           ),
         ),
         if (clave != null && erroresEnVivo != null)
@@ -642,6 +658,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             error: erroresEnVivo[clave],
             requerido: requerido,
             mostrarErrorVacio: _intentoGuardarPerfil,
+            activo: _campoActivo == nombreFoco,
             ayudaPendiente: helperText ?? 'dato requerido',
             ayudaValido: 'Válido',
           ),
@@ -813,7 +830,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: '3 a 50 letras (solo letras)',
+                            helperText: '2 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Segundo nombre',
@@ -824,7 +841,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: '3 a 50 letras si aplica',
+                            helperText: '2 a 50 letras si aplica',
                           ),
                           _campo(
                             'Apellido paterno *',
@@ -834,7 +851,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: '3 a 50 letras (solo letras)',
+                            helperText: '2 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Apellido materno *',
@@ -844,7 +861,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLength: 50,
                             textCapitalization: TextCapitalization.words,
                             inputFormatters: [ValidacionFormatters.soloLetras],
-                            helperText: '3 a 50 letras (solo letras)',
+                            helperText: '2 a 50 letras (solo letras)',
                           ),
                           _campo(
                             'Correo electrónico *',
@@ -1104,6 +1121,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _campo(
                         'Contraseña actual *',
                         _passwordActualCtrl,
+                        focoId: 'passActual',
                         obscureText: true,
                         maxLength: 72,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
@@ -1111,13 +1129,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FieldLiveStatusText(
                         valor: passActualTxt,
                         error: errorPassActualVivo,
-                        ayudaPendiente: 'ingresa tu contraseña vigente sin espacios',
+                        activo: _campoActivo == 'passActual',
+                        ayudaPendiente: 'ingresa tu contraseña vigente',
                         ayudaValido: 'Contraseña actual capturada',
                       ),
                       const SizedBox(height: 12),
                       _campo(
                         'Nueva contraseña *',
                         _passwordNuevaCtrl,
+                        focoId: 'passNueva',
                         obscureText: true,
                         maxLength: 12,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
@@ -1125,13 +1145,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FieldLiveStatusText(
                         valor: passNuevaTxt,
                         error: errorPassNuevaVivo,
-                        ayudaPendiente: '8 a 12 caracteres seguros sin espacios',
+                        activo: _campoActivo == 'passNueva',
+                        ayudaPendiente: '8 a 12 caracteres seguros',
                         ayudaValido: 'Nueva contraseña segura válida',
                       ),
                       const SizedBox(height: 12),
                       _campo(
                         'Confirmar nueva contraseña *',
                         _confirmarPasswordCtrl,
+                        focoId: 'passConfirmar',
                         obscureText: true,
                         maxLength: 12,
                         inputFormatters: [ValidacionFormatters.sinEspacios],
@@ -1139,6 +1161,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FieldLiveStatusText(
                         valor: passConfirmarTxt,
                         error: errorPassConfirmarVivo,
+                        activo: _campoActivo == 'passConfirmar',
                         ayudaPendiente: 'repite la nueva contraseña',
                         ayudaValido: 'Confirmación idéntica',
                       ),
@@ -1147,6 +1170,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         password: passNuevaTxt,
                         confirmarPassword: passConfirmarTxt,
                         passwordActualParaComparar: passActualTxt,
+                        visible: _campoActivo == 'passNueva' ||
+                            _campoActivo == 'passConfirmar' ||
+                            passNuevaTxt.isNotEmpty ||
+                            passConfirmarTxt.isNotEmpty,
                       ),
                       const SizedBox(height: 12),
                       FormValidationSummaryBanner(
@@ -1360,6 +1387,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _campo(
                 'Código de 6 dígitos *',
                 _totpCodigoCtrl,
+                focoId: 'totpActivar',
                 keyboardType: TextInputType.number,
                 maxLength: 6,
                 inputFormatters: [ValidacionFormatters.soloDigitos],
@@ -1371,6 +1399,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     : !RegExp(r'^[0-9]{6}$').hasMatch(_totpCodigoCtrl.text.trim())
                         ? 'Faltan ${6 - _totpCodigoCtrl.text.trim().length} dígitos'
                         : null,
+                activo: _campoActivo == 'totpActivar',
                 ayudaPendiente: '6 dígitos generados por Google Authenticator',
                 ayudaValido: 'Código completo para activar',
               ),
