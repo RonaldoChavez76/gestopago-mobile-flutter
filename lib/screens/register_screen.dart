@@ -95,6 +95,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   List<EstadoMunicipiosCatalogo> _estadosCatalogo = estadosMexicoFallback;
   List<NacionalidadCatalogo> _nacionalidadesCatalogo = nacionalidadesFallback;
   List<String> _ocupacionesCatalogo = ocupacionesFallback;
+  List<IngresoMensualCatalogo> _ingresosCatalogo = ingresosMensualesFallback;
 
   bool _usandoOtraNacionalidad = false;
   bool _usandoOtraOcupacion = false;
@@ -152,15 +153,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _catalogoService.obtenerEstados(),
       _catalogoService.obtenerNacionalidades(),
       _catalogoService.obtenerOcupaciones(),
+      _catalogoService.obtenerIngresosMensuales(),
     ]);
     if (!mounted) return;
     setState(() {
       final estados = resultados[0] as List<EstadoMunicipiosCatalogo>;
       final nacionalidades = resultados[1] as List<NacionalidadCatalogo>;
       final ocupaciones = resultados[2] as List<String>;
+      final ingresos = resultados[3] as List<IngresoMensualCatalogo>;
       if (estados.isNotEmpty) _estadosCatalogo = estados;
       if (nacionalidades.isNotEmpty) _nacionalidadesCatalogo = nacionalidades;
       if (ocupaciones.isNotEmpty) _ocupacionesCatalogo = ocupaciones;
+      if (ingresos.isNotEmpty) _ingresosCatalogo = ingresos;
     });
   }
 
@@ -1394,15 +1398,61 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   inputFormatters: [ValidacionFormatters.empresa],
                                   helperText: '2 a 100 caracteres',
                                 ),
-                                _campo(
-                                  'Ingreso mensual (MXN) *',
-                                  _ingresoCtrl,
-                                  clave: 'ingresoMensual',
-                                  erroresEnVivo: erroresEnVivo,
-                                  maxLength: 11,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  inputFormatters: [ValidacionFormatters.decimal],
-                                  helperText: 'importe mayor a 0 con hasta 2 decimales',
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Focus(
+                                      skipTraversal: true,
+                                      onFocusChange: (focused) {
+                                        setState(() {
+                                          if (focused) {
+                                            _campoActivo = 'ingresoMensual';
+                                          } else if (_campoActivo == 'ingresoMensual') {
+                                            _campoActivo = null;
+                                          }
+                                        });
+                                      },
+                                      child: DropdownButtonFormField<String>(
+                                        initialValue: _ingresosCatalogo.any(
+                                          (item) => item.valor == _ingresoCtrl.text.trim(),
+                                        )
+                                            ? _ingresoCtrl.text.trim()
+                                            : null,
+                                        isExpanded: true,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Ingreso mensual (MXN) *',
+                                        ),
+                                        hint: const Text('Selecciona tu ingreso mensual'),
+                                        items: _ingresosCatalogo
+                                            .map(
+                                              (item) => DropdownMenuItem(
+                                                value: item.valor,
+                                                child: Text(
+                                                  item.etiqueta,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: (val) {
+                                          if (val == null) return;
+                                          setState(() {
+                                            _errorMensaje = null;
+                                            _ingresoCtrl.text = val;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    FieldLiveStatusText(
+                                      valor: _ingresoCtrl.text,
+                                      error: erroresEnVivo['ingresoMensual'],
+                                      mostrarErrorVacio: intentoPasoActual,
+                                      activo: _campoActivo == 'ingresoMensual',
+                                      ayudaPendiente: 'selecciona tu rango de ingreso mensual',
+                                      ayudaValido: 'Válido',
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
