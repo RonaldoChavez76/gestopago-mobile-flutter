@@ -149,7 +149,17 @@ void main() {
     await tester.pumpAndSettle();
 
     await escribir('Empresa *', 'Tech MX');
-    await escribir('Ingreso mensual (MXN) *', '20000');
+
+    final dropdownIngreso = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Ingreso mensual (MXN) *',
+    );
+    await tester.ensureVisible(dropdownIngreso);
+    await tester.tap(dropdownIngreso);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('\$15,001 a \$25,000 MXN').last);
+    await tester.pumpAndSettle();
+
     await avanzar();
 
     expect(find.text('Paso 4 de 4'), findsOneWidget);
@@ -167,6 +177,7 @@ void main() {
     expect(payloadEnviado, isNotNull);
     expect(payloadEnviado!['curp'], 'RASO000115HDFRRL01');
     expect(payloadEnviado!['ocupacion'], 'Ingeniero en sistemas / Tecnología');
+    expect(payloadEnviado!['ingresoMensual'], 20000.0);
     final dom = payloadEnviado!['domicilio'] as Map<String, dynamic>;
     expect(dom['codigoPostal'], '37600');
     expect(dom['estado'], 'Guanajuato');

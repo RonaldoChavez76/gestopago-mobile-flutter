@@ -20,6 +20,16 @@ class NacionalidadCatalogo {
   final String pais;
 }
 
+class IngresoMensualCatalogo {
+  const IngresoMensualCatalogo({
+    required this.etiqueta,
+    required this.valor,
+  });
+
+  final String etiqueta;
+  final String valor;
+}
+
 class CodigoPostalInfo {
   const CodigoPostalInfo({
     required this.codigoPostal,
@@ -129,6 +139,17 @@ const List<String> ocupacionesFallback = [
   'Jubilado / Pensionado',
 ];
 
+const List<IngresoMensualCatalogo> ingresosMensualesFallback = [
+  IngresoMensualCatalogo(etiqueta: 'Menos de \$5,000 MXN', valor: '4000'),
+  IngresoMensualCatalogo(etiqueta: '\$5,000 a \$10,000 MXN', valor: '7500'),
+  IngresoMensualCatalogo(etiqueta: '\$10,001 a \$15,000 MXN', valor: '12500'),
+  IngresoMensualCatalogo(etiqueta: '\$15,001 a \$25,000 MXN', valor: '20000'),
+  IngresoMensualCatalogo(etiqueta: '\$25,001 a \$40,000 MXN', valor: '32500'),
+  IngresoMensualCatalogo(etiqueta: '\$40,001 a \$60,000 MXN', valor: '50000'),
+  IngresoMensualCatalogo(etiqueta: '\$60,001 a \$100,000 MXN', valor: '80000'),
+  IngresoMensualCatalogo(etiqueta: 'Más de \$100,000 MXN', valor: '120000'),
+];
+
 class CatalogoRegistroService {
   CatalogoRegistroService({required this.apiClient});
 
@@ -194,6 +215,32 @@ class CatalogoRegistroService {
       return ocupacionesFallback;
     }
     return ocupacionesFallback;
+  }
+
+  Future<List<IngresoMensualCatalogo>> obtenerIngresosMensuales() async {
+    try {
+      final resp = await apiClient.getJson('/catalogos/ingresos-mensuales', requiereAuth: false);
+      final data = resp['data'];
+      if (data is List && data.isNotEmpty) {
+        final lista = <IngresoMensualCatalogo>[];
+        for (final item in data) {
+          if (item is Map<String, dynamic>) {
+            final etiqueta = (item['etiqueta'] ?? '').toString().trim();
+            final numero = num.tryParse((item['valor'] ?? '').toString().trim());
+            if (etiqueta.isNotEmpty && numero != null && numero > 0) {
+              final valorNorm = numero == numero.toInt()
+                  ? numero.toInt().toString()
+                  : numero.toString();
+              lista.add(IngresoMensualCatalogo(etiqueta: etiqueta, valor: valorNorm));
+            }
+          }
+        }
+        if (lista.isNotEmpty) return lista;
+      }
+    } catch (_) {
+      return ingresosMensualesFallback;
+    }
+    return ingresosMensualesFallback;
   }
 
   Future<CodigoPostalInfo> consultarCodigoPostal(String codigoPostal) async {
